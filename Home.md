@@ -1,6 +1,6 @@
 # NiFT Autonomous Shuttle: Engineering Wiki
 
-This wiki collects what I learned building the autonomy stack for the NiFT autonomous shuttle, from the CAN bus up to the controllers. It is written for engineers who are new to autonomous vehicles, so each page explains the concept first and then shows how the shuttle actually does it, with links into the [source code](https://github.com/Kane-Weng/NiFT-AV-shuttle).
+This wiki documents the engineering behind the autonomy stack of the NiFT autonomous shuttle, from the CAN bus up to the controllers. It is written for engineers who are new to autonomous vehicles, so each page explains the concept first and then shows how the shuttle actually does it, with links into the [source code](https://github.com/Kane-Weng/NiFT-AV-shuttle).
 
 Pages are added as each part of the stack is published. Use the sidebar to browse what's there so far.
 

@@ -1,6 +1,6 @@
 # System Architecture
 
-> How the NiFT shuttle stack is split into layers, and how data flows from the sensors to the CAN bus. Layer: Software. Code: [repository root](https://github.com/Kane-Weng/NiFT-AV-shuttle).
+> How the NiFT shuttle stack is split into layers, and how data flows from the sensors to the CAN bus. Code: [repository root](https://github.com/Kane-Weng/NiFT-AV-shuttle).
 
 ## Functionality
 
@@ -8,10 +8,33 @@ The shuttle has to turn raw sensor data into steering, throttle and brake comman
 
 ## Concepts
 
-- **Nodes and topics:** a ROS 2 node is a program that does one job. Nodes exchange typed messages over named topics. One node publishes to a topic, and any number of nodes can subscribe to it.
-- **The classic AV pipeline:** most autonomy stacks follow the same order. Sensing and localization work out where the vehicle is and what is around it. Planning picks a path. Control follows that path. Actuation turns the commands into motion.
-- **TF:** ROS keeps a tree of coordinate frames. A node publishes the transform between two frames, and any other node can look it up. The shuttle's pose is the transform from `map` to `base_link`.
-- **Hardware boundary:** a simulator is most useful when it replaces only the hardware. Then the code tested in simulation is the code that drives the real vehicle.
+<details>
+<summary><b>Nodes and topics</b></summary>
+
+A ROS 2 node is a program that does one job. Nodes exchange typed messages over named topics. One node publishes to a topic, and any number of nodes can subscribe to it.
+
+</details>
+
+<details>
+<summary><b>The classic AV pipeline</b></summary>
+
+Most autonomy stacks follow the same order. Sensing and localization work out where the vehicle is and what is around it. Planning picks a path. Control follows that path. Actuation turns the commands into motion.
+
+</details>
+
+<details>
+<summary><b>TF</b></summary>
+
+ROS keeps a tree of coordinate frames. A node publishes the transform between two frames, and any other node can look it up. The shuttle's pose is the transform from `map` to `base_link`.
+
+</details>
+
+<details>
+<summary><b>Hardware boundary</b></summary>
+
+A simulator is most useful when it replaces only the hardware. Then the code tested in simulation is the code that drives the real vehicle.
+
+</details>
 
 ## Design
 
