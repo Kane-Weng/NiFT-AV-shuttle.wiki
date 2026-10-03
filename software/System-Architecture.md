@@ -84,7 +84,7 @@ The same file defines `VehicleState`, the pose and speed that the controller upd
 
 ### Real vehicle and simulation share one code path
 
-The controller always produces real CAN frames, also in simulation. In CARLA, a virtual ECU inside the simulation bridge decodes those frames into vehicle commands. So the CAN encoding is tested in every simulated run. The GNSS input is moving to the same approach, with an emulator of the Octane server.
+The controller always produces real CAN frames, also in simulation. In CARLA, a virtual ECU inside the simulation bridge decodes those frames into vehicle commands. So the CAN encoding is tested in every simulated run. The GNSS input works the same way. The bridge also runs an emulator of the Octane server, so `beacon_node` connects to it exactly as it connects to the real server.
 
 ## References
 

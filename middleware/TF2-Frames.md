@@ -95,7 +95,7 @@ $$
 \psi = \operatorname{atan2}\!\left(2(wz + xy),\ 1 - 2(y^2 + z^2)\right)
 $$
 
-`shuttle_tf_node` uses both, the first to publish its transform and the second to read the simulator's odometry.
+`shuttle_tf_node` uses the first to publish its transform. The trajectory controller uses the second to read the shuttle's heading back from TF.
 
 </details>
 
@@ -155,7 +155,10 @@ flowchart TD
 - `base_link` is the shuttle's reference point, the midpoint between the front and rear axles. Its x axis points forward.
 - The sensor frames come from the shuttle's URDF, which `robot_state_publisher` publishes as static transforms. They never depend on localization. `lidar_node` relies on that to correct the LiDAR's tilt (see [[LiDAR Obstacle Detection]]).
 
-On the real shuttle there is no wheel odometry, so the tree has no `odom` frame. `shuttle_tf_node` publishes `map → base_link` directly.
+Neither the real shuttle nor the CARLA simulation has wheel odometry, so the tree has no `odom` frame. `shuttle_tf_node` publishes `map → base_link` directly, and nothing else publishes a parent for `base_link`.
+
+> [!NOTE]
+> If a source of wheel odometry is added later, it will publish `odom → base_link`. `shuttle_tf_node` would then have to publish `map → odom` instead, as REP 105 describes, so that `base_link` keeps a single parent.
 
 ### From a GNSS fix to a transform
 
@@ -177,23 +180,10 @@ The front antenna sits about 1.04 m ahead of `base_link` on the centre line. Ski
 > [!IMPORTANT]
 > `waypoint_node` projects GNSS fixes with the same UTM projector and the same map origin. If the two nodes used different origins, the route and the shuttle's pose would be shifted against each other, and the controller would chase a path that isn't there.
 
-### Simulation mode
-
-In simulation, the simulator's `ros2_control` already publishes `odom → base_link` from its wheel odometry. If `shuttle_tf_node` also published `map → base_link`, the frame `base_link` would have two parents. That breaks the tree, and TF2 would reject one of the two transforms without a clear error.
-
-With `use_sim_mode` set to `true`, the node publishes `map → odom` instead, which is the standard place for a GNSS correction (REP 105). It looks up the latest `odom → base_link` and computes the correction that makes the whole chain agree with GNSS.
-
-$$
-T_{\text{map},\text{odom}} = T_{\text{map},\text{base}} \; T_{\text{odom},\text{base}}^{-1}
-$$
-
-Here "base" stands for `base_link`, and $T_{\text{map},\text{base}}$ is the pose computed from GNSS in the steps above. The chain `map → odom → base_link` then puts the shuttle where GNSS says it is, while the odometry keeps the motion smooth between fixes.
-
 ### Parameters
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `use_sim_mode` | `false` | `true` publishes `map → odom` instead of `map → base_link` |
 | `gnss.offset_x` | 1.041 m | How far the front antenna sits ahead of `base_link` |
 | `gnss.offset_y` | 0.0 m | How far the front antenna sits to the left of `base_link` |
 | `map_origin_lat` | 42.3005 | Latitude of the `map` origin |

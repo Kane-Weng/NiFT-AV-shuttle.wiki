@@ -212,16 +212,13 @@ The node reports its health through ROS diagnostics under the name `GNSS Interfa
 
 ### Simulation
 
-With the parameter `use_sim_mode` set to `true`, the node doesn't connect to Octane. It subscribes to two `NavSatFix` topics from the Gazebo GPS plugin instead, `/gps/data_1` for the front antenna and `/gps/data_2` for the rear. An `ApproximateTimeSynchronizer` pairs messages whose timestamps are within 0.1 s of each other. The simulator gives no speed, so the node estimates it from two consecutive front fixes, with the haversine distance between them divided by the time between them. Both modes then share the same publishing code.
-
-The CARLA simulation, which will be published later, takes a different approach. It runs an emulator that speaks Octane's socket.io protocol, so `beacon_node` runs in its real mode, unchanged.
+`beacon_node` has no simulation mode. The CARLA simulation, which will be published later, runs an emulator that speaks Octane's socket.io protocol, and points the `MCITY_OCTANE_*` settings at it. So in simulation the node runs unchanged, and the connection, the handshake, the stale gate and the publishing code are all tested the same way they run on the shuttle.
 
 ### Running it
 
 ```bash
-ros2 run nift_sensor beacon_node                                 # real mode, needs .env
-ros2 run nift_sensor beacon_node --ros-args -p use_sim_mode:=true  # Gazebo mode
-ros2 topic hz /gnss/fix                                          # about 50 Hz while data is fresh
+ros2 run nift_sensor beacon_node   # needs .env
+ros2 topic hz /gnss/fix            # about 50 Hz while data is fresh
 ```
 
 ## References
