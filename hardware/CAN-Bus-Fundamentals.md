@@ -67,7 +67,10 @@ A DBC file is a text database that describes the messages on a CAN bus. For each
 
 NiFT gave us the DBC file for the shuttle's drive-by-wire ECU. We opened it in an online [DBC editor](https://www.csselectronics.com/pages/dbc-editor-can-bus-database) to learn which frames the shuttle needs for each action. Two frames do all the driving. Frame `0x101` carries the gear, brake, pedal and steering commands. Frame `0x100` requests the emergency stop. The [CAN frame table](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/README.md#can-frames) lists their bytes, and the [[Drive-by-Wire Interface]] page explains how the stack fills them.
 
-The DBC file turned out to contradict itself, so we checked it against the real shuttle. Its signal definition says the steering value is a Motorola signal, with the high byte first. Its own worked example sends the low byte first. The shuttle drives correctly with the low byte first, as in the example. The [[Drive-by-Wire Interface]] page lists the other contradictions we found.
+The steering value is the only signal in these frames that is longer than one byte, so it is the one place where the byte order matters.
+
+> [!IMPORTANT]
+> The shuttle reads the steering value low byte first, in Intel order. We confirmed this by driving the real shuttle. Read in the other order, the bytes `E2 07` for +5.18° would mean 57,863 instead of 2018.
 
 In the code, `can_interface.py` is the only file that knows this wire format. It builds each frame as a `can_msgs/Frame` message. It sets the ID, marks the frame as a standard data frame (not extended, not remote), sets the DLC and fills the data bytes. The trajectory controller publishes these messages on the `/to_can_bus` ROS 2 topic, and ros2_socketcan writes them onto the bus. The [[SocketCAN on Linux]] page covers that last step.
 

@@ -18,7 +18,10 @@ In a drive-by-wire vehicle, the driver's controls have no mechanical link to the
 <details>
 <summary><b>Command frames and safety frames</b></summary>
 
-The shuttle uses two frames. The command frame carries the normal driving commands many times per second. The E-stop frame has its own ID and only one job, so a stop request never shares a frame with driving data. Its lower ID (`0x100` against `0x101`) also gives it priority on the bus (see [[CAN Bus Fundamentals]]). The E-stop is a latch too. Once it is engaged, only a power cycle of the shuttle clears it, so no software bug can release it by accident.
+The shuttle uses two frames. The command frame carries the normal driving commands many times per second. The E-stop frame has its own ID and only one job, so a stop request never shares a frame with driving data. Its lower ID (`0x100` against `0x101`) also gives it priority on the bus (see [[CAN Bus Fundamentals]]).
+
+> [!IMPORTANT]
+> The E-stop is a latch. Once it is engaged, only a power cycle of the shuttle clears it, so no software bug can release it by accident.
 
 </details>
 
@@ -45,20 +48,6 @@ The same model fits software that must follow rules about order, like "stop befo
 - **Steering:** the angle in degrees times 100, plus 1500, sent low byte first. The angle range is −15° to +15°, so the value runs from 0 to 3000. For example, +5.18° becomes 2018, which goes on the wire as `E2 07`.
 
 The encoder in [`can_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/can_interface.py) checks every input before it builds a frame. It clips values that are out of range and logs a warning. If a command asks for pedal and brake at the same time, the brake wins and the pedal drops to 0.
-
-### What the DBC file got wrong
-
-The vendor's DBC file contradicts itself in three places. We followed its human-written comments, then confirmed the result by driving the shuttle.
-
-| Item | DBC signal definition | DBC comment or other table | What the shuttle uses |
-|---|---|---|---|
-| Steering byte order | Motorola, high byte first | Worked example sends the low byte first | Low byte first |
-| Steering scaling | physical = raw × 100 + 1500, which is inverted | raw = degrees × 100 + 1500 | raw = degrees × 100 + 1500 |
-| Gear values | 0 forward, 1 neutral, 2 reverse | Acknowledgement table has 0 neutral, 1 forward, 2 reverse | 0 neutral, 1 forward, 2 reverse |
-
-The lesson is that a DBC file is written by people and can be wrong. The bytes the real vehicle accepts are the final word. The tests now pin those bytes, so a later "fix" that follows the DBC would fail.
-
-The DBC also defines a heartbeat, a fault request and four feedback frames from the ECU. The shuttle doesn't need them to drive, and the stack doesn't use them yet.
 
 ### The vehicle bridge FSM
 
@@ -119,9 +108,10 @@ stateDiagram-v2
 | `REVERSE` | reverse | abs(`u`) when `u` < 0 | `u` when `u` ≥ 0 |
 | `BRAKING_TO_FORWARD` | reverse | 0 | abs(`u`), at least 50 |
 
-The gear depends only on the state, like the output of a Moore machine. The throttle and the brake also depend on the input `u`, like the outputs of a Mealy machine. In each tick, the code first runs the next-state logic and then computes the outputs from the new state. In the code, `self.state` plays the role of the state register. The `if`/`elif` chain at the top of `map_signals` is the next-state logic, and the second half is the output logic.
+The gear depends only on the state (Moore machine), whereas the throttle and the brake also depend on the input `u` (Mealy machine). In each tick, the code first runs the next-state logic and then computes the outputs from the new state. In the code, `self.state` plays the role of the state register. The `if`/`elif` chain at the top of `map_signals` is the next-state logic, and the second half is the output logic.
 
-**Why it is safe.** The diagram has no edge between `FORWARD` and `REVERSE`. A change of direction always passes through a braking state, and the gear only changes on the way out of it, which needs the shuttle to be stopped. The braking states also hold the brake at 50 or more, even when `u` is small, so the shuttle really does come to a stop. If the planner changes its mind before the shuttle stops, the braking state simply returns to the old direction. No gear change is needed, because the gear never changed. Finally, the throttle and the brake are never both above zero, which the ECU would reject.
+> [!IMPORTANT]
+> **Why it is safe.** The diagram has no edge between `FORWARD` and `REVERSE`. A change of direction always passes through a braking state, and the gear only changes on the way out of it, which needs the shuttle to be stopped. The braking states also hold the brake at 50 or more, even when `u` is small, so the shuttle really does come to a stop. If the planner changes its mind before the shuttle stops, the braking state simply returns to the old direction. No gear change is needed, because the gear never changed. Finally, the throttle and the brake are never both above zero, which the ECU would reject.
 
 ### Testing
 

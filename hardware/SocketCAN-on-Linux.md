@@ -123,7 +123,8 @@ The `can-utils` package has small command-line tools that work on any SocketCAN 
 | `cansniffer can0` | Group frames by ID and highlight the bytes that change. Good for working out an unknown protocol. |
 | `cangen can0` | Generate random or patterned traffic, for load tests. |
 
-Send test frames on a virtual interface. On the real bus, a drive command moves the shuttle.
+> [!WARNING]
+> Send test frames on a virtual interface. On the real bus, a drive command moves the shuttle.
 
 </details>
 
@@ -184,11 +185,14 @@ Both are lifecycle nodes, also called managed nodes. A lifecycle node starts unc
 
 On the shuttle, `can0` is brought up once per boot with `sudo ip link set can0 up type can bitrate 500000`. The system launch file includes `socket_can_bridge.launch.xml` with its defaults. The trajectory controller publishes on `/to_can_bus` at 20 Hz, and the sender writes those frames to `can0`.
 
-The sender keeps loopback off, which is the package default. So no other program on the board computer sees the stack's own frames, and `candump can0` on that computer only shows frames from the other nodes on the bus. Launch the bridge with `enable_frame_loopback:=true` to watch the stack's own frames locally.
+The sender keeps loopback off, which is the package default. So no other program on the board computer sees the stack's own frames, and `candump can0` on that computer only shows frames from the other nodes on the bus.
+
+> [!TIP]
+> Launch the bridge with `enable_frame_loopback:=true` to watch the stack's own frames locally.
 
 ### Testing without the shuttle
 
-A plain `vcan0` doesn't work with the default launch. With loopback off, the kernel never delivers the sender's frames to any other socket, so `candump vcan0` stays empty. A `vxcan` pair avoids this. The bridge runs unchanged on `vxcan0`, and `candump` and `cansend` on `vxcan1` play the drive-by-wire ECU.
+A plain `vcan0` doesn't work with the default launch. With loopback off, the kernel never delivers the sender's frames to any other socket, so `candump vcan0` stays empty. A `vxcan` pair avoids this problem. The bridge runs unchanged on `vxcan0`, and `candump` and `cansend` on `vxcan1` play the drive-by-wire ECU.
 
 ```bash
 ros2 launch ros2_socketcan socket_can_bridge.launch.xml interface:=vxcan0
@@ -198,7 +202,8 @@ cansend vxcan1 302#00               # a fake frame from the ECU, which shows up 
 
 We ran this check with the full stack driving in the CARLA simulation. Every frame on `/to_can_bus` reached the wire byte for byte, the command frame ran at 20 Hz, and the stack never received its own frames.
 
-On a bus with no traffic, the receiver warns about a receive timeout once per second. That is expected on a silent virtual bus. Set `warn_on_receive_timeout:=false` to hide it.
+> [!NOTE]
+> On a bus with no traffic, the receiver warns about a receive timeout once per second. That is expected on a silent virtual bus. Set `warn_on_receive_timeout:=false` to hide it.
 
 ### When the interface is missing or down
 
@@ -207,7 +212,8 @@ The two failure cases behave differently, and the difference matters on the vehi
 - **The interface is missing,** for example because the adapter is unplugged. `ioctl(SIOCGIFINDEX)` fails, so configure fails with `Failed to set CAN socket name via ioctl()`. The nodes never activate, and the problem is obvious at startup.
 - **The interface exists but is down,** for example because `ip link set can0 up` was forgotten after a reboot. The socket still binds, so the nodes start normally. Every send then fails with `Network is down`, which is only logged once per second. The stack keeps running against a dead link.
 
-Checking `ip link show can0` (or `/sys/class/net/can0/operstate`) before driving catches the second case.
+> [!CAUTION]
+> An interface that is down still lets the nodes start, so the stack drives a dead link. Check `ip link show can0` (or `/sys/class/net/can0/operstate`) before driving.
 
 ## References
 
