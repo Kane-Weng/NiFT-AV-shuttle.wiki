@@ -65,9 +65,7 @@ A link can carry three descriptions of its body, each with its own origin.
 
 For a solid box of mass $`m`$ and sides $`x`$, $`y`$, $`z`$, the inertia about its centre is diagonal.
 
-```math
-I_{xx} = \frac{m}{12}(y^2 + z^2), \quad I_{yy} = \frac{m}{12}(x^2 + z^2), \quad I_{zz} = \frac{m}{12}(x^2 + y^2)
-```
+$`\displaystyle I_{xx} = \frac{m}{12}(y^2 + z^2), \quad I_{yy} = \frac{m}{12}(x^2 + z^2), \quad I_{zz} = \frac{m}{12}(x^2 + y^2)`$
 
 A cylinder of radius $`r`$ and length $`h`$ along z has $`I_{zz} = m r^2 / 2`$ and $`I_{xx} = I_{yy} = m(3r^2 + h^2)/12`$. Most projects keep these formulas in small xacro macros rather than computing them by hand.
 

@@ -103,9 +103,7 @@ The same two bytes give very different numbers in the two orders. Intel order re
 
 A DBC file is a text database that describes the messages on a CAN bus. For each message it lists the ID, a name, the length and the node that sends it. For each signal inside a message it lists the start bit, the length in bits, the byte order and whether the value is signed. It also gives a factor and an offset that turn the raw number on the wire into a physical value.
 
-```math
-\text{physical} = \text{raw} \times \text{factor} + \text{offset}
-```
+$`\displaystyle \text{physical} = \text{raw} \times \text{factor} + \text{offset}`$
 
 A signal line in a DBC file looks like this. It is a common textbook example, not one of the shuttle's signals.
 

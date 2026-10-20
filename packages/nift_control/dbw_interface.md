@@ -71,9 +71,7 @@ The shuttle takes [two frames](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob
 
 In `0x101`, the gear is 0 (neutral), 1 (forward) or 2 (reverse). Brake and pedal run from 0 to 255. Steering is in steps of 0.01°, with 1500 straight ahead.
 
-```math
-raw = \mathrm{round}(100\,\delta + 1500), \qquad \delta \in [-15°, +15°] \;\Rightarrow\; raw \in [0, 3000]
-```
+$`\displaystyle raw = \mathrm{round}(100\,\delta + 1500), \qquad \delta \in [-15°, +15°] \;\Rightarrow\; raw \in [0, 3000]`$
 
 > [!IMPORTANT]
 > **Low byte first.** The shuttle reads the steering value in Intel order (little-endian). We confirmed this by driving the real shuttle.

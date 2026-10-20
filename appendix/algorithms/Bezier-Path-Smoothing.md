@@ -13,9 +13,7 @@ A path planner often has to connect two poses, for example the vehicle and the s
 
 The curve is defined by four **control points**. It starts at $`P_0`$ and ends at $`P_3`$. The two middle points $`P_1`$ and $`P_2`$ are handles. The curve doesn't pass through them, but it is pulled towards them. A parameter $`t`$ runs from 0 at the start to 1 at the end, and each value of $`t`$ gives one point on the curve.
 
-```math
-B(t) = (1-t)^3 P_0 + 3(1-t)^2 t\, P_1 + 3(1-t) t^2 P_2 + t^3 P_3, \qquad 0 \le t \le 1
-```
+$`\displaystyle B(t) = (1-t)^3 P_0 + 3(1-t)^2 t\, P_1 + 3(1-t) t^2 P_2 + t^3 P_3, \qquad 0 \le t \le 1`$
 
 The four weights in front of the points always add up to 1. So every point of the curve is a weighted average of the control points, and the curve never leaves their convex hull, the shaded area in the figure. That makes it easy to predict roughly where the curve will go.
 
@@ -26,16 +24,11 @@ The four weights in front of the points always add up to 1. So every point of th
 
 The derivative of the curve at its ends is
 
-```math
-B'(0) = 3\,(P_1 - P_0), \qquad B'(1) = 3\,(P_3 - P_2)
-```
+$`\displaystyle B'(0) = 3\,(P_1 - P_0), \qquad B'(1) = 3\,(P_3 - P_2)`$
 
 So the curve leaves $`P_0`$ heading straight towards $`P_1`$, and arrives at $`P_3`$ coming from the direction of $`P_2`$. This is the property that matters for path planning. To start along a heading $`\theta_0`$ and end along a heading $`\theta_3`$, put the handles on those headings.
 
-```math
-P_1 = P_0 + h \begin{pmatrix}\cos\theta_0 \\ \sin\theta_0\end{pmatrix}, \qquad
-P_2 = P_3 - h \begin{pmatrix}\cos\theta_3 \\ \sin\theta_3\end{pmatrix}
-```
+$`\displaystyle P_1 = P_0 + h \begin{pmatrix}\cos\theta_0 \\ \sin\theta_0\end{pmatrix}, \qquad P_2 = P_3 - h \begin{pmatrix}\cos\theta_3 \\ \sin\theta_3\end{pmatrix}`$
 
 Only the handle length $`h`$ is left to choose. A common choice is a fixed fraction $`k`$ of the straight distance $`d = |P_3 - P_0|`$, so $`h = k\,d`$. This keeps the curve's shape the same when the whole problem is scaled up or down. The next concepts show that the choice of $`k`$ decides how tight the turn is.
 
@@ -62,9 +55,7 @@ The construction is numerically stable, and it also splits the curve in two at $
 
 The figure turns a 90° corner with legs of length $`L`$, using three handle lengths. Short handles let the curve straighten early and then turn hard near the ends. Long handles push the curve deep into the corner, where it then turns hard in the middle. In between there is a handle length that makes the curve almost a circular arc. For an arc of angle $`\theta`$ and radius $`r`$, that length is
 
-```math
-h = \tfrac{4}{3}\tan\left(\tfrac{\theta}{4}\right) r
-```
+$`\displaystyle h = \tfrac{4}{3}\tan\left(\tfrac{\theta}{4}\right) r`$
 
 For 90° this is $`h \approx 0.552\,r`$, or about $`0.39\,d`$ in terms of the chord. The tightest radius on each curve, as a fraction of the leg length $`L`$, is listed below.
 
@@ -85,23 +76,17 @@ The arc has the largest smallest radius of all these curves, which is what a veh
 
 **Curvature** $`\kappa`$ says how fast a path bends. It is the inverse of the radius of the circle that best fits the path at that point, $`\kappa = 1/R`$. A straight line has $`\kappa = 0`$. For a curve given by $`x(t)`$ and $`y(t)`$,
 
-```math
-\kappa(t) = \frac{|x'(t)\,y''(t) - y'(t)\,x''(t)|}{\left(x'(t)^2 + y'(t)^2\right)^{3/2}}
-```
+$`\displaystyle \kappa(t) = \frac{|x'(t)\,y''(t) - y'(t)\,x''(t)|}{\left(x'(t)^2 + y'(t)^2\right)^{3/2}}`$
 
 At the start of a cubic Bezier this simplifies to
 
-```math
-\kappa(0) = \frac{2}{3}\,\frac{|(P_1 - P_0) \times (P_2 - P_1)|}{|P_1 - P_0|^3}
-```
+$`\displaystyle \kappa(0) = \frac{2}{3}\,\frac{|(P_1 - P_0) \times (P_2 - P_1)|}{|P_1 - P_0|^3}`$
 
 so the curve starts straight when $`P_0`$, $`P_1`$ and $`P_2`$ lie on one line.
 
 A car-like vehicle can't follow any curvature. With wheelbase $`L`$ and maximum steering angle $`\delta_{max}`$, the Ackermann geometry gives a minimum turning radius
 
-```math
-R_{min} = \frac{L}{\tan \delta_{max}}
-```
+$`\displaystyle R_{min} = \frac{L}{\tan \delta_{max}}`$
 
 A path is only drivable where $`R \ge R_{min}`$. On sampled points, the radius can be estimated from three points as the radius of the circle through them, $`R = \frac{abc}{4A}`$, with $`a`$, $`b`$, $`c`$ the sides and $`A`$ the area of their triangle. Collinear points give an infinite radius.
 

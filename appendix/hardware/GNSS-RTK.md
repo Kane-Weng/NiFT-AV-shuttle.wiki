@@ -20,9 +20,7 @@ A Global Navigation Satellite System (GNSS) uses satellites to provide global po
 
 Each satellite regularly broadcasts its own position and the time. A receiver picks up the signals of several satellites. For each one, it recovers the transmitted information and measures how long the signal took to arrive. The travel time, multiplied by the speed of light, gives the distance to that satellite. This distance is called a pseudorange, because the receiver's own clock is not exact and adds the same unknown error $`\delta t`$ to every measurement.
 
-```math
-\rho_i = \lVert \mathbf{s}_i - \mathbf{r} \rVert + c\,\delta t
-```
+$`\displaystyle \rho_i = \lVert \mathbf{s}_i - \mathbf{r} \rVert + c\,\delta t`$
 
 Here $`\mathbf{s}_i`$ is the position of satellite $`i`$, $`\mathbf{r}`$ is the receiver's position and $`c`$ is the speed of light. There are four unknowns, the three coordinates of $`\mathbf{r}`$ and the clock error $`\delta t`$. So the receiver needs at least four satellites to solve for its position.
 
@@ -71,15 +69,11 @@ One antenna tells where the vehicle is, but not which way it faces. Two antennas
 
 Over the short distance between the antennas, the Earth is flat enough to treat latitude and longitude differences as distances on a plane. With $`\varphi`$ for latitude, $`\lambda`$ for longitude (both in radians), $`\bar\varphi`$ for the mean latitude of the two antennas and $`R = 6371`$ km for the Earth's radius, the offset from rear to front is
 
-```math
-\Delta x = (\lambda_f - \lambda_r)\cos\bar\varphi \cdot R, \qquad \Delta y = (\varphi_f - \varphi_r) \cdot R
-```
+$`\displaystyle \Delta x = (\lambda_f - \lambda_r)\cos\bar\varphi \cdot R, \qquad \Delta y = (\varphi_f - \varphi_r) \cdot R`$
 
 with $`\Delta x`$ pointing east and $`\Delta y`$ pointing north. The compass heading is then
 
-```math
-\psi = \operatorname{atan2}(\Delta x, \Delta y)
-```
+$`\displaystyle \psi = \operatorname{atan2}(\Delta x, \Delta y)`$
 
 shifted into the range 0° to 360°. The arguments are in the order $`(\Delta x, \Delta y)`$ on purpose. That makes 0° point north and 90° point east, like a compass. The usual math order $`(\Delta y, \Delta x)`$ would give an angle measured from east instead.
 

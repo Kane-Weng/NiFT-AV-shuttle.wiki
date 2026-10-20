@@ -47,9 +47,7 @@ A straight corridor is a simplification. In a turn, the vehicle sweeps an arc, s
 
 The simplest stop filter sets the speed to zero when the clearance falls below a safe distance, and passes the command through otherwise. The safe distance grows with speed, because a faster vehicle needs longer to stop:
 
-```math
-d_{safe} = d_{min} + k\,|v|
-```
+$`\displaystyle d_{safe} = d_{min} + k\,|v|`$
 
 The term $`k\,|v|`$ is a time gap, like the "two-second rule" on a motorway. For it to be safe, it must cover the reaction delay and the braking distance $`v^2 / 2a`$ at the vehicle's real deceleration.
 
@@ -62,21 +60,15 @@ A hard threshold chatters. An obstacle right at the boundary, or noise in its di
 
 A control barrier function (CBF) describes safety as a number that must stay non-negative. Here the natural choice is the margin
 
-```math
-h = d - d_{min}
-```
+$`\displaystyle h = d - d_{min}`$
 
 where $`d`$ is the clearance. The vehicle is safe while $`h \ge 0`$. A CBF filter allows only commands that keep $`h`$ from shrinking faster than a rate proportional to $`h`$ itself:
 
-```math
-\dot h \ge -\gamma\, h
-```
+$`\displaystyle \dot h \ge -\gamma\, h`$
 
 Driving straight at a standing obstacle, $`\dot h = -v`$. So the condition becomes a simple speed cap,
 
-```math
-v \le \gamma\, h
-```
+$`\displaystyle v \le \gamma\, h`$
 
 Far away the cap is high and the nominal speed passes. Closer in, the cap falls in proportion to the margin, and the vehicle slows smoothly instead of stopping hard at a line. At $`h = 0`$ the cap is zero. In theory the vehicle approaches the margin exponentially and never crosses it.
 

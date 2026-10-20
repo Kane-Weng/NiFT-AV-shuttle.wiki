@@ -33,17 +33,11 @@ A Kalman filter stores the belief as a mean $`\mathbf{x}`$ and a covariance $`P`
 
 An **extended** Kalman filter (EKF) does the same for a model or a sensor that is not linear, such as a vehicle turning on an arc. It linearises them around the current mean with their Jacobians, $`F`$ for the model and $`H`$ for the sensor.
 
-```math
-P^- = F P F^\top + Q
-```
+$`\displaystyle P^- = F P F^\top + Q`$
 
-```math
-S = H P^- H^\top + R, \qquad K = P^- H^\top S^{-1}
-```
+$`\displaystyle S = H P^- H^\top + R, \qquad K = P^- H^\top S^{-1}`$
 
-```math
-\mathbf{x}^+ = \mathbf{x}^- + K\boldsymbol{\nu}, \qquad P^+ = (I - KH)\,P^-\,(I - KH)^\top + K R K^\top
-```
+$`\displaystyle \mathbf{x}^+ = \mathbf{x}^- + K\boldsymbol{\nu}, \qquad P^+ = (I - KH)\,P^-\,(I - KH)^\top + K R K^\top`$
 
 $`Q`$ is the process noise, how much the model may be wrong per step. $`R`$ is the measurement noise. $`S`$ is the expected spread of the innovation, and the gain $`K`$ decides how much of the surprise goes into each state variable. The last line is the **Joseph form** of the covariance update. It gives the same result as the textbook $`(I - KH)P^-`$, but stays symmetric and positive in floating point.
 
@@ -59,18 +53,13 @@ $`Q`$ is the process noise, how much the model may be wrong per step. $`R`$ is t
 
 At low speed a car-like vehicle moves like a **kinematic bicycle**. The rear axle moves along its own heading without sliding sideways, and the front wheel angle $`\delta`$ sets how sharply it turns. That makes the rear axle the natural point for the state.
 
-```math
-\mathbf{x} = \begin{bmatrix} x & y & \psi & v & \kappa \end{bmatrix}^\top, \qquad \kappa_\text{in} = \frac{\tan\delta}{L}
-```
+$`\displaystyle \mathbf{x} = \begin{bmatrix} x & y & \psi & v & \kappa \end{bmatrix}^\top, \qquad \kappa_\text{in} = \frac{\tan\delta}{L}`$
 
 Here $`x, y`$ is the rear axle in the map, $`\psi`$ the heading, $`v`$ the signed speed (negative when reversing) and $`\kappa`$ the curvature, one over the turn radius. $`L`$ is the wheelbase. Any other point on the centre line, such as `base_link` a distance $`b`$ ahead or an antenna a distance $`d`$ ahead, follows from the state by geometry.
 
 With constant $`v`$ and $`\kappa`$ the rear axle drives an exact circular arc. Over a step it covers $`\Delta s = v\,\Delta t`$, turns by $`\Delta\psi = \kappa\,\Delta s`$, and moves along the chord.
 
-```math
-c = \Delta s\,\frac{\sin(\Delta\psi/2)}{\Delta\psi/2}, \qquad
-\begin{bmatrix} x \\ y \end{bmatrix} \leftarrow \begin{bmatrix} x \\ y \end{bmatrix} + c \begin{bmatrix} \cos(\psi + \Delta\psi/2) \\ \sin(\psi + \Delta\psi/2) \end{bmatrix}, \qquad \psi \leftarrow \psi + \Delta\psi
-```
+$`\displaystyle c = \Delta s\,\frac{\sin(\Delta\psi/2)}{\Delta\psi/2}, \qquad \begin{bmatrix} x \\ y \end{bmatrix} \leftarrow \begin{bmatrix} x \\ y \end{bmatrix} + c \begin{bmatrix} \cos(\psi + \Delta\psi/2) \\ \sin(\psi + \Delta\psi/2) \end{bmatrix}, \qquad \psi \leftarrow \psi + \Delta\psi`$
 
 Using the exact arc instead of a straight step keeps the prediction accurate at full lock, where a small step error adds up quickly.
 
@@ -85,17 +74,13 @@ Using the exact arc instead of a straight step keeps the prediction accurate at 
 
 A GNSS antenna mounted a distance $`d`$ ahead of the rear axle, and $`e`$ to the left, reads
 
-```math
-h(\mathbf{x}) = \begin{bmatrix} x + d\cos\psi - e\sin\psi \\ y + d\sin\psi + e\cos\psi \end{bmatrix}
-```
+$`\displaystyle h(\mathbf{x}) = \begin{bmatrix} x + d\cos\psi - e\sin\psi \\ y + d\sin\psi + e\cos\psi \end{bmatrix}`$
 
 The heading appears in this formula through the lever arm. So a single antenna position already corrects the heading a little, and two antennas far apart pin it down. Each antenna can update the filter on its own, at its own time, without waiting for its partner. This is better than first computing a heading from the pair and then feeding that in, because the two fixes are rarely measured at the same moment.
 
 **Noise that follows the motion.** A fix with a timestamp that is a little off is mostly wrong **along** the direction of travel. The antenna moves at $`u`$, so a timing error $`\sigma_t`$ adds $`u\,\sigma_t`$ along the track and nothing across it. The measurement noise is therefore an ellipse, rotated to the antenna's direction of travel $`\beta`$.
 
-```math
-R = R(\beta) \begin{bmatrix} \sigma_p^2 + (u\,\sigma_t)^2 & 0 \\ 0 & \sigma_p^2 \end{bmatrix} R(\beta)^\top
-```
+$`\displaystyle R = R(\beta) \begin{bmatrix} \sigma_p^2 + (u\,\sigma_t)^2 & 0 \\ 0 & \sigma_p^2 \end{bmatrix} R(\beta)^\top`$
 
 **Speed.** The receiver also reports its ground speed. In a turn, a point ahead of the rear axle moves faster than the axle, by a factor $`\sqrt{1 + (\kappa d)^2}`$, so the model of the speed reading includes it.
 
@@ -106,9 +91,7 @@ R = R(\beta) \begin{bmatrix} \sigma_p^2 + (u\,\sigma_t)^2 & 0 \\ 0 & \sigma_p^2 
 
 The innovation $`\boldsymbol{\nu}`$ and its expected spread $`S`$ together give the **Mahalanobis distance**, how many standard deviations the reading is from the prediction.
 
-```math
-d^2 = \boldsymbol{\nu}^\top S^{-1} \boldsymbol{\nu} \;\sim\; \chi^2_k
-```
+$`\displaystyle d^2 = \boldsymbol{\nu}^\top S^{-1} \boldsymbol{\nu} \;\sim\; \chi^2_k`$
 
 For a correct measurement, $`d^2`$ follows a chi-square distribution with $`k`$ degrees of freedom, the size of the measurement. A threshold at its 99.9 % point (13.8 for a 2D position, 10.8 for a speed) rejects almost no good readings. A rejected reading changes nothing.
 

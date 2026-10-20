@@ -11,9 +11,7 @@ A speed controller turns a target speed into a pedal or brake command. A classic
 
 ADRC, introduced by J. Han and made practical by Z. Gao, takes a different view. Write the speed $`v`$ of the vehicle as a first-order system,
 
-```math
-\dot v = f(t) + b_0\,u
-```
+$`\displaystyle \dot v = f(t) + b_0\,u`$
 
 where $`u`$ is the command and $`b_0`$ is a rough guess of how strongly the command accelerates the vehicle. Everything else goes into $`f`$, the **total disturbance**: slope, friction, drag, the load, the motor controller's own behaviour, and also the error in the guess $`b_0`$. ADRC doesn't model $`f`$. It measures it, on line, and subtracts it.
 
@@ -24,16 +22,11 @@ where $`u`$ is the command and $`b_0`$ is a rough guess of how strongly the comm
 
 An observer is a small simulation of the plant that runs next to it and is corrected by the measurement. ADRC's observer treats the disturbance as one more state, which is why it is called **extended**. With $`x_1 = v`$ and $`x_2 = f`$, the model is
 
-```math
-\dot x_1 = x_2 + b_0 u, \qquad \dot x_2 = \dot f \approx 0
-```
+$`\displaystyle \dot x_1 = x_2 + b_0 u, \qquad \dot x_2 = \dot f \approx 0`$
 
 The observer copies this model and pulls its estimates towards the measured speed $`y`$:
 
-```math
-\dot{\hat x}_1 = \hat x_2 + b_0 u + l_1 (y - \hat x_1), \qquad
-\dot{\hat x}_2 = l_2 (y - \hat x_1)
-```
+$`\displaystyle \dot{\hat x}_1 = \hat x_2 + b_0 u + l_1 (y - \hat x_1), \qquad \dot{\hat x}_2 = l_2 (y - \hat x_1)`$
 
 If the speed comes out lower than the model predicted, part of the gap goes into $`\hat x_1`$ and the rest accumulates in $`\hat x_2`$. So a hill shows up within a fraction of a second as a negative $`\hat f`$, before it has built up a large speed error.
 
@@ -41,9 +34,7 @@ Placing both observer poles at $`-\omega_o`$ gives $`l_1 = 2\omega_o`$ and $`l_2
 
 In discrete time with a sample period $`T`$, the poles move to $`z_o = e^{-\omega_o T}`$. A common form is the "current" observer, which predicts one step with the model and then corrects with the newest measurement $`y_k`$:
 
-```math
-\hat x_k = (A_d - L C_d A_d)\,\hat x_{k-1} + (B_d - L C_d B_d)\,u_{k-1} + L\,y_k
-```
+$`\displaystyle \hat x_k = (A_d - L C_d A_d)\,\hat x_{k-1} + (B_d - L C_d B_d)\,u_{k-1} + L\,y_k`$
 
 with $`A_d = \begin{pmatrix}1 & T\\0 & 1\end{pmatrix}`$, $`B_d = \begin{pmatrix}b_0 T\\0\end{pmatrix}`$, $`C_d = \begin{pmatrix}1 & 0\end{pmatrix}`$ and the gains $`L = \begin{pmatrix}1 - z_o^2 \\ (1 - z_o)^2 / T\end{pmatrix}`$.
 
@@ -59,9 +50,7 @@ with $`A_d = \begin{pmatrix}1 & T\\0 & 1\end{pmatrix}`$, $`B_d = \begin{pmatrix}
 
 With the estimates in hand, the command is
 
-```math
-u = \frac{K_p\,(r - \hat v) - \hat f}{b_0}
-```
+$`\displaystyle u = \frac{K_p\,(r - \hat v) - \hat f}{b_0}`$
 
 Put this into the plant model. If $`\hat f`$ matches $`f`$, the disturbance cancels and what remains is $`\dot v = K_p (r - v)`$. That is a first-order system with no disturbance at all, whose speed approaches the target $`r`$ with time constant $`1/K_p`$. The controller has turned an unknown plant into a known one.
 

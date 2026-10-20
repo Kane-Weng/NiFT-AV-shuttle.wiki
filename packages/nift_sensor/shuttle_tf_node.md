@@ -80,9 +80,7 @@ The node keeps the latest heading (`heading_callback`), and on every fix it runs
 
 Step 3 in full is
 
-```math
-\begin{bmatrix} x_b \\ y_b \end{bmatrix} = \begin{bmatrix} x_a \\ y_a \end{bmatrix} - \begin{bmatrix} \cos\psi & -\sin\psi \\ \sin\psi & \cos\psi \end{bmatrix} \begin{bmatrix} o_x \\ o_y \end{bmatrix}
-```
+$`\displaystyle \begin{bmatrix} x_b \\ y_b \end{bmatrix} = \begin{bmatrix} x_a \\ y_a \end{bmatrix} - \begin{bmatrix} \cos\psi & -\sin\psi \\ \sin\psi & \cos\psi \end{bmatrix} \begin{bmatrix} o_x \\ o_y \end{bmatrix}`$
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-offset-dark.svg">

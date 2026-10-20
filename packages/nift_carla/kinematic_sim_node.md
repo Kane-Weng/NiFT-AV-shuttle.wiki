@@ -62,15 +62,11 @@ The shuttle's motor controller doesn't behave like a car engine. A test of the r
 
 Between the points the map is linear, above them it extends the last slope, up to the governor (`max_speed`, 11 mph). The motor loop follows that target $`v_{cmd}`$ as a first-order lag with a rate limit, in both directions:
 
-```math
-\dot{v} = \mathrm{clip}\left( \frac{v_{cmd} - v}{\tau},\ -a_{lim},\ a_{lim} \right), \qquad \tau = 0.6\ \mathrm{s}, \quad a_{lim} = 0.6\ \mathrm{m/s^2}
-```
+$`\displaystyle \dot{v} = \mathrm{clip}\left( \frac{v_{cmd} - v}{\tau},\ -a_{lim},\ a_{lim} \right), \qquad \tau = 0.6\ \mathrm{s}, \quad a_{lim} = 0.6\ \mathrm{m/s^2}`$
 
 The **brake** is a deceleration that hardly depends on the count. It saturates from count 40 (`brake_full`) and gets a little weaker at speed:
 
-```math
-a_{brake} = \max\left( a_0 + k_v v,\ a_{min} \right) \cdot \min\left( \frac{b}{b_{full}},\ 1 \right), \qquad a_0 = 0.72,\ k_v = -0.15,\ a_{min} = 0.3
-```
+$`\displaystyle a_{brake} = \max\left( a_0 + k_v v,\ a_{min} \right) \cdot \min\left( \frac{b}{b_{full}},\ 1 \right), \qquad a_0 = 0.72,\ k_v = -0.15,\ a_{min} = 0.3`$
 
 Two delays complete the picture. Every command takes effect after a **dead time** of 0.45 s (`cmd_delay`), pedal and brake alike. And from standstill the drive **engages** only 1.7 s after the brake is released (`t_eng`), whatever the pedal. Stopping under the brake disengages it again.
 
@@ -90,17 +86,13 @@ When the ECU holds (no command yet, watchdog timeout or E-stop), the node feeds 
 
 A kinematic bicycle model squeezes the two front wheels into one steered wheel and the two rear wheels into one fixed wheel, a wheelbase $`L`$ apart. It assumes the wheels roll without slipping sideways. Then the rear-axle centre always moves along the vehicle's heading $`\psi`$, and the vehicle turns about a point on the rear axle line. With speed $`v`$ and front-wheel angle $`\delta`$:
 
-```math
-\dot{x} = v \cos\psi, \qquad \dot{y} = v \sin\psi, \qquad \dot{\psi} = \frac{v \tan\delta}{L}
-```
+$`\displaystyle \dot{x} = v \cos\psi, \qquad \dot{y} = v \sin\psi, \qquad \dot{\psi} = \frac{v \tan\delta}{L}`$
 
 So the path curvature is $`\kappa = \tan\delta / L`$, and the turning radius is $`R = L / \tan\delta`$. With the shuttle's $`L = 2.082`$ m and full lock of 15°, that is 7.77 m, the shuttle's real turning radius.
 
 Speed and wheel angle are held constant over a tick, so the rear axle moves on an exact circular arc. With $`\Delta\psi = \kappa v \Delta t`$:
 
-```math
-x_{k+1} = x_k + \frac{\sin(\psi_k + \Delta\psi) - \sin\psi_k}{\kappa}, \qquad y_{k+1} = y_k - \frac{\cos(\psi_k + \Delta\psi) - \cos\psi_k}{\kappa}
-```
+$`\displaystyle x_{k+1} = x_k + \frac{\sin(\psi_k + \Delta\psi) - \sin\psi_k}{\kappa}, \qquad y_{k+1} = y_k - \frac{\cos(\psi_k + \Delta\psi) - \cos\psi_k}{\kappa}`$
 
 Because the arc is exact, the turning radius doesn't depend on the tick length. The model integrates the rear axle but reports `base_link`, at mid-wheelbase $`L/2`$ ahead.
 

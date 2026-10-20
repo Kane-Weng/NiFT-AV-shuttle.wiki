@@ -23,9 +23,7 @@ A LiDAR measures distance with light. It fires a short laser pulse and times how
   <img alt="A pulse goes out, reflects and comes back, and its travel time gives the range" src="images/diagrams/point_cloud-tof-light.svg">
 </picture>
 
-```math
-r = \frac{c\,\Delta t}{2}
-```
+$`\displaystyle r = \frac{c\,\Delta t}{2}`$
 
 The light covers the distance twice, out and back, which is where the factor of 2 comes from. A surface 10 m away returns the pulse after about 67 ns.
 
@@ -58,9 +56,7 @@ A voxel is a small cube in 3D space, like a pixel with depth. Voxel downsampling
 
 Each point $`\mathbf{p}`$ gets the integer index of its cube, for a cube size $`s`$.
 
-```math
-\mathbf{i} = \left\lfloor \frac{\mathbf{p}}{s} \right\rfloor
-```
+$`\displaystyle \mathbf{i} = \left\lfloor \frac{\mathbf{p}}{s} \right\rfloor`$
 
 Points with the same index share a cube. Keeping the first point of each unique index is the fastest variant. Other variants keep the average of the points in each cube, which is smoother but costs more.
 
@@ -96,9 +92,7 @@ After a fixed number of tries, the best plane is taken as the road. Its inliers 
 
 The number of tries sets how likely RANSAC is to find the ground. If a fraction $`w`$ of the points lie on the ground, one random sample of 3 points hits only ground with probability $`w^3`$. To succeed with probability $`p`$, RANSAC needs about
 
-```math
-N = \frac{\log(1 - p)}{\log(1 - w^3)}
-```
+$`\displaystyle N = \frac{\log(1 - p)}{\log(1 - w^3)}`$
 
 tries. With half the points on the ground ($`w = 0.5`$) and $`p = 0.99`$, that is about 35 tries.
 
@@ -152,13 +146,7 @@ SciPy computes it with the Qhull library and returns the corner points in order 
 
 A rigid transform moves points from one coordinate frame to another with a rotation and a translation, $`\mathbf{p}' = R\,\mathbf{p} + \mathbf{t}`$. The rotation is often stored as a quaternion $`(x, y, z, w)`$ and converted to the 3×3 matrix $`R`$ when needed.
 
-```math
-R = \begin{bmatrix}
-1 - 2(y^2 + z^2) & 2(xy - wz) & 2(xz + wy) \\
-2(xy + wz) & 1 - 2(x^2 + z^2) & 2(yz - wx) \\
-2(xz - wy) & 2(yz + wx) & 1 - 2(x^2 + y^2)
-\end{bmatrix}
-```
+$`\displaystyle R = \begin{bmatrix} 1 - 2(y^2 + z^2) & 2(xy - wz) & 2(xz + wy) \\ 2(xy + wz) & 1 - 2(x^2 + z^2) & 2(yz - wx) \\ 2(xz - wy) & 2(yz + wx) & 1 - 2(x^2 + y^2) \end{bmatrix}`$
 
 With all points stacked in an $`N \times 3`$ array $`P`$, the whole cloud moves in one matrix product, $`P' = P R^\top + \mathbf{t}^\top`$.
 

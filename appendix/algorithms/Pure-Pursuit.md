@@ -27,19 +27,13 @@ Pure pursuit works from the centre of the **rear axle**. For a car-like vehicle 
 
 Let $`\alpha`$ be the angle between the vehicle's heading and the line to the lookahead point. The arc through the rear axle and the point, tangent to the heading, has a radius $`R`$ with
 
-```math
-\frac{l_d}{\sin 2\alpha} = \frac{R}{\sin\left(\frac{\pi}{2} - \alpha\right)}
-\quad\Rightarrow\quad
-\kappa = \frac{1}{R} = \frac{2 \sin\alpha}{l_d}
-```
+$`\displaystyle \frac{l_d}{\sin 2\alpha} = \frac{R}{\sin\left(\frac{\pi}{2} - \alpha\right)} \quad\Rightarrow\quad \kappa = \frac{1}{R} = \frac{2 \sin\alpha}{l_d}`$
 
 The left equation is the law of sines in the triangle of the arc's centre, the rear axle and the lookahead point. The curvature $`\kappa`$ grows with the angle to the point and shrinks with the lookahead distance.
 
 The kinematic bicycle model links curvature to the front wheel angle $`\delta`$ through the wheelbase $`L`$, $`\tan\delta = L\kappa`$. So the steering command is
 
-```math
-\delta = \arctan\left(\frac{2 L \sin\alpha}{l_d}\right)
-```
+$`\displaystyle \delta = \arctan\left(\frac{2 L \sin\alpha}{l_d}\right)`$
 
 The point is the intersection of a circle of radius $`l_d`$ around the rear axle with the path. On a polyline, each segment from $`p_1`$ to $`p_2`$ is written as $`p_1 + t\,(p_2 - p_1)`$, and the circle condition gives a quadratic in $`t`$. A root with $`0 \le t \le 1`$ is a point on that segment. A tracker takes the root further along the path, on the first segment ahead of the vehicle that has one.
 
@@ -83,9 +77,7 @@ The Stanley method comes from Stanford's entry that won the 2005 DARPA Grand Cha
 - The heading error $`\theta_e`$, the path's direction minus the vehicle's heading.
 - The cross-track error $`e`$, the signed sideways distance from the front axle to the path.
 
-```math
-\delta = \theta_e + \arctan\left(\frac{k\,e}{\max(v, v_{min})}\right)
-```
+$`\displaystyle \delta = \theta_e + \arctan\left(\frac{k\,e}{\max(v, v_{min})}\right)`$
 
 The first term turns the wheels parallel to the path. The second steers back towards the path, harder for a larger offset and softer at higher speed. The floor $`v_{min}`$ keeps the term finite at standstill. Stanley tracks the path more tightly than pure pursuit and doesn't cut corners, but it reacts to noise in the heading and in the pose directly, with no lookahead to smooth it.
 

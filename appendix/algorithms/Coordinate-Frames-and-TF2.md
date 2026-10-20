@@ -18,15 +18,11 @@ A coordinate frame is an origin plus three perpendicular axes. A position only m
 
 A transform between two frames is a rotation $`R`$ and a translation $`\mathbf{t}`$. The transform from frame $`A`$ to frame $`B`$, written $`T_{AB}`$, describes where $`B`$ sits inside $`A`$. It converts a point measured in $`B`$ into the same point measured in $`A`$.
 
-```math
-\mathbf{p}_A = R_{AB}\,\mathbf{p}_B + \mathbf{t}_{AB}
-```
+$`\displaystyle \mathbf{p}_A = R_{AB}\,\mathbf{p}_B + \mathbf{t}_{AB}`$
 
 It is handy to pack both parts into one 4×4 homogeneous matrix. A point then gets a fourth coordinate equal to 1, and a transform becomes a single matrix product.
 
-```math
-T_{AB} = \begin{bmatrix} R_{AB} & \mathbf{t}_{AB} \\ \mathbf{0}^\top & 1 \end{bmatrix}
-```
+$`\displaystyle T_{AB} = \begin{bmatrix} R_{AB} & \mathbf{t}_{AB} \\ \mathbf{0}^\top & 1 \end{bmatrix}`$
 
 Two rules make transforms easy to combine.
 
@@ -106,15 +102,11 @@ ROS stores rotations as quaternions, four numbers $`(x, y, z, w)`$ with $`x^2 + 
 
 A ground vehicle mostly turns about the vertical axis. A pure yaw $`\psi`$ about z has a simple quaternion.
 
-```math
-q = \left(0,\ 0,\ \sin\tfrac{\psi}{2},\ \cos\tfrac{\psi}{2}\right)
-```
+$`\displaystyle q = \left(0,\ 0,\ \sin\tfrac{\psi}{2},\ \cos\tfrac{\psi}{2}\right)`$
 
 Getting the yaw back from any quaternion uses this formula.
 
-```math
-\psi = \operatorname{atan2}\!\left(2(wz + xy),\ 1 - 2(y^2 + z^2)\right)
-```
+$`\displaystyle \psi = \operatorname{atan2}\!\left(2(wz + xy),\ 1 - 2(y^2 + z^2)\right)`$
 
 [[shuttle_tf_node]] uses the first to publish its transform, and [[waypoint_node]] uses the second to read the heading back from TF.
 
@@ -142,9 +134,7 @@ Every node that projects positions must use the same projection and the same ori
 
 A UTM grid's "north" (its y axis) points to true north only along the zone's central meridian. Away from it, the grid is rotated against true north by the grid convergence angle $`\gamma`$. A good approximation is
 
-```math
-\gamma \approx (\lambda - \lambda_0)\sin\varphi
-```
+$`\displaystyle \gamma \approx (\lambda - \lambda_0)\sin\varphi`$
 
 with $`\lambda_0`$ the zone's central meridian and $`\varphi`$ the latitude. Zone 17 has its central meridian at 81° W. At Mcity, about 2.7° west of it at 42.3° N, that gives about 1.8°.
 
@@ -171,9 +161,7 @@ A compass heading and a ROS yaw both describe which way the vehicle points, but 
 
 The conversion is a single formula, in degrees.
 
-```math
-\psi = 90^\circ - h
-```
+$`\displaystyle \psi = 90^\circ - h`$
 
 | Facing | Compass heading | ENU yaw |
 |---|---|---|
@@ -193,9 +181,7 @@ A robot that has both odometry and GNSS shouldn't publish `map → base_link` fr
 
 The localization node computes the pose from GNSS, $`T_{\text{map},\text{base}}`$, looks up the latest odometry $`T_{\text{odom},\text{base}}`$, and publishes the correction that makes the whole chain agree with GNSS.
 
-```math
-T_{\text{map},\text{odom}} = T_{\text{map},\text{base}} \; T_{\text{odom},\text{base}}^{-1}
-```
+$`\displaystyle T_{\text{map},\text{odom}} = T_{\text{map},\text{base}} \; T_{\text{odom},\text{base}}^{-1}`$
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/coordinate_frames-map-odom-dark.svg">

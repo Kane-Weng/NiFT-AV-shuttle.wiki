@@ -98,9 +98,7 @@ shuttle.wheel_base, shuttle.max_steering_angle, shuttle.min_turn_radius   # 2.08
 
 The gear is 0 (neutral), 1 (forward) or 2 (reverse). Brake and pedal run from 0 to 255. Steering is clamped to ±15° and sent in steps of 0.01°, with 1500 meaning straight ahead.
 
-```math
-raw = \mathrm{round}(100 \delta + 1500)
-```
+$`\displaystyle raw = \mathrm{round}(100 \delta + 1500)`$
 
 For example, forward with the pedal at 10 and the wheels at +5.18° gives the raw steering value 2018, or `0x07E2`. The frame on the wire is `01 00 0A E2 07`, with the low byte first.
 
