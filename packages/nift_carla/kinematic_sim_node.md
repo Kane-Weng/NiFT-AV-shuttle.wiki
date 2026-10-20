@@ -50,6 +50,15 @@ The shuttle drives south at map (100.9, 140.2) at pedal 70, straight ahead.
 
 Every `fixed_delta_seconds` (0.05 s of sim time), the tick thread runs the same order as the bridge ([`_tick_once`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_simulation/nift_carla/nift_carla/kinematic_sim_node.py)). The optional lockstep wait comes first. Then the virtual ECU decodes the newest CAN frames into pedal, brake, gear and a front-wheel angle. The plant turns pedal and brake into a speed. The bicycle model moves the shuttle for one step at that speed and wheel angle. Then the node sends the GNSS fixes, publishes the odometry and `/clock`, and applies any teleports. Sim time starts at 1 s, because many ROS APIs read a zero stamp as "unset".
 
+<details>
+<summary>The lockstep wait and the first frame</summary>
+
+With `lockstep` on, the tick waits for the controller's `0x101` frame for the last `/clock`, for at most `lockstep_timeout_s` (0.1 s) of wall time ([`_lockstep_wait`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_simulation/nift_carla/nift_carla/kinematic_sim_node.py)). Like the bridge, it waits while the virtual ECU is active. Unlike the bridge, it also waits before the first frame since power-on, as long as some node publishes on the CAN topic. [[trajectory_controller]] sends nothing while it is idle at startup, so its first frame used to race the next tick. In 3 of 23 ROS reference runs of the [[Web Playground]], that frame moved the shuttle one tick late, which shifts a whole run by about 10 cm. Now the first frame is waited for like every other.
+
+The cost is that each tick waits out the cap until that frame arrives, so the sim runs at half real time before navigation starts. The diagnostics count these ticks apart from the normal waits. After a watchdog timeout or an E-stop the node doesn't wait, so a controller that went quiet doesn't slow the sim down for good.
+
+</details>
+
 The ECU here runs without the steering map and with the CAN sign. A command of +10° is a front wheel at +10° (left), because this model already has the shuttle's geometry.
 
 ### 3.2 Speed: the shuttle plant
@@ -155,7 +164,7 @@ The node reads the bridge's section of [`config/carla_params.yaml`](https://gith
 |---|---|---|---|
 | Time | `fixed_delta_seconds` | 0.05 s | Sim time per tick |
 | | `time_factor` | 1.0 | 1 = real time. Up to 10 tested. Not 0 |
-| | `lockstep`, `lockstep_timeout_s` | true in the YAML, 0.1 s | Wait for the controller's frame for the last `/clock` |
+| | `lockstep`, `lockstep_timeout_s` | true in the YAML, 0.1 s | Wait for the controller's frame for the last `/clock`, also for its first frame |
 | Spawn | `spawn.mode` | `map` | `map` or `geo` |
 | | `spawn.x`, `spawn.y`, `spawn.yaw` | a straight lane | Map pose of `base_link` |
 | | `spawn.lat`, `spawn.lon`, `spawn.heading_deg` | 0 | Geo spawn, compass heading |

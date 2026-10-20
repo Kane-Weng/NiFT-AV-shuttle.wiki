@@ -164,7 +164,7 @@ A few choices we made are worth knowing.
 - Octane relays faster than the receivers measure, so many deliveries repeat a position. `beacon_node` checks every delivery and drops late, stuck and inconsistent positions before they reach the pose.
 - An outage shows up as silence on `/gnss/*`, never as a frozen position.
 
-[[shuttle_tf_node]] then projects the front antenna position onto the flat map and moves it back to the centre of the shuttle. [[localization_node]] instead fuses both antennas in a filter that predicts the pose to now and bridges short gaps. The details are on those node pages.
+[[shuttle_tf_node]] then projects the front antenna position onto the flat map and moves it back to `base_link`, midway between the axles. [[localization_node]] instead fuses both antennas in a filter that predicts the pose to now and bridges short gaps. The details are on those node pages.
 
 ## 3. References
 

@@ -152,13 +152,13 @@ The tests check the YAML-to-dataclass mapping, the CAN encoding against the vend
 |---|---|
 | `test_vehicle.py` | Every YAML key is a field with the same value; the derived values; full lock in radians never exceeds 15°; the dataclass is frozen; the map origin |
 | `test_can_protocol.py` | The DBC's worked example (+5.18° gives `E2 07`); full lock encodes exactly and larger angles clamp; encode and decode round trips stay within 0.005°; command and acknowledgement decoding; wrong ID, short frame and unknown gear are rejected; the E-stop decoder |
-| `test_consistency.py` | The copies in the RViz panel, the dashboard and the CARLA build scripts match `vehicle.yaml` and `site.py`; the dashboard's UTM zone matches the origin; the xacro files load `vehicle.yaml` and hold no stray copies of its numbers; the expanded URDF puts the antennas, LiDAR and wheels where the YAML says |
+| `test_consistency.py` | The copies in the RViz panel, the dashboard and the CARLA build scripts match `vehicle.yaml` and `site.py`; the dashboard's UTM zone matches the origin; the xacro files load `vehicle.yaml` and hold no stray copies of its numbers; the expanded URDF puts the antennas, LiDAR and wheels where the YAML says, with `base_link` as its only root |
 | `test_flake8.py`, `test_pep257.py` | Code and docstring style |
 | `test_copyright.py` | License header. Skipped until the source files carry one |
 
 </details>
 
-The consistency tests read the other packages' sources from the repository and skip when only the install is present. The URDF expansion test also skips unless `shuttle_description` is built.
+The consistency tests read the other packages' sources from the repository, so a build of `nift_common` alone runs them all. The URDF is expanded from the sources too, so it no longer needs `shuttle_description` installed. A file that moved or was renamed fails its test instead of skipping, so no check can quietly stop running. Only outside the repository, where the sources are missing, do the tests skip, with a warning that says so.
 
 ```bash
 colcon build --symlink-install --packages-up-to nift_common

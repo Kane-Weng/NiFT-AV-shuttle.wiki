@@ -21,12 +21,14 @@ The controller produces a steering angle and a control effort `u` for the speed.
 The controller calls the bridge with `u`, the target speed and the measured speed. It passes the gear, brake and throttle it gets back to the encoder, with its steering angle, and publishes the frame on `/to_can_bus`. On the real shuttle, `socket_can_sender_node` from ros2_socketcan writes the frame onto `can0`. In simulation, the virtual ECU takes the same frame and calls the decoders. The E-stop encoder and decoder work the same way, so the picture leaves them out.
 
 <details>
-<summary>All five functions, their arguments and returns</summary>
+<summary>All six functions, their arguments and returns</summary>
 
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
 | in | `map_signals(u, target_speed, current_speed)` | float, m/s, m/s | 20 Hz, once per control cycle | Control effort from −255 to 255, the planner's target speed and the measured speed |
 | out | return of `map_signals` | (`Gear`, int, int) | same | Gear, brake 0 to 255, throttle 0 to 255 |
+| in | `signed_speed(speed)` | m/s | per speed message | A measured speed, its sign ignored |
+| out | return of `signed_speed` | m/s | same | The speed signed by the way the shuttle rolls, negative in `REVERSE` and `BRAKING_TO_FORWARD`. The controller feeds it to ADRC |
 | in | `create_command_frame(gear, brake, pedal, steering_angle, state_label, time_msg)` | `Gear`, int, int, degrees, str, `builtin_interfaces/Time` | 20 Hz | One drive command. `state_label` only prefixes log lines |
 | out | return of `create_command_frame` | `can_msgs/Frame` | same | Frame `0x101`, DLC 5 |
 | in | `create_estop_frame(enable, time_msg)` | bool, `builtin_interfaces/Time` | on demand | Request (true) or don't request (false) the E-stop |
@@ -37,7 +39,7 @@ The controller calls the bridge with `u`, the target speed and the measured spee
 | out | return of `decode_estop_frame` | bool | same | True when the E-stop is requested |
 | topic | `/to_can_bus` (published by the caller) | `can_msgs/Frame` | 20 Hz for `0x101` | Where the frames go. ros2_socketcan's sender subscribes to it |
 
-The package's [`__init__.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/__init__.py) exports all of these, plus the `Gear` and `VehicleMode` enums. The two decoders and `Gear` are re-exported from `nift_common.can_protocol`.
+The package's [`__init__.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/__init__.py) exports all of these, plus the `Gear` and `VehicleMode` enums and `REVERSE_GEAR_STATES`. The two decoders and `Gear` are re-exported from `nift_common.can_protocol`.
 
 </details>
 
@@ -106,10 +108,10 @@ Both encoders return a `can_msgs/Frame`, the message type that ros2_socketcan se
 
 </details>
 
-The E-stop ([`create_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/can_interface.py)) has its own frame, so it never shares a frame with driving data. Its lower ID wins arbitration.
+The E-stop ([`create_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/can_interface.py)) has its own frame, so it never shares a frame with driving data. Its lower ID wins arbitration. [[trajectory_controller]] sends it on `/trigger_estop`, with full brake, and repeats both every tick until it is restarted.
 
 > [!IMPORTANT]
-> Only a power cycle clears an engaged E-stop. Sending 0 on `0x100` doesn't release it, so no software bug can release it by accident.
+> Only a power cycle clears an engaged E-stop. Sending 0 on `0x100` doesn't release it, so no software bug can release it by accident. Restart [[trajectory_controller]] first, or it requests the E-stop again.
 
 ### 3.3 The encoder
 
@@ -154,7 +156,7 @@ A target in the other direction doesn't flip the gear. It moves the bridge into 
   <img alt="One tick: next-state logic, the state register and output logic" src="images/diagrams/dbw_interface-tick-light.svg">
 </picture>
 
-In each tick, [`map_signals`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/vehicle_interface.py) first picks the next state and then computes the outputs from the new state, clipped to 255. `reset()` puts the bridge back in `STANDBY`.
+In each tick, [`map_signals`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/vehicle_interface.py) first picks the next state and then computes the outputs from the new state, clipped to 255. `reset()` puts the bridge back in `STANDBY`. `signed_speed` gives the measured speed a minus sign in both reverse-gear states, because `BRAKING_TO_FORWARD` still rolls backwards.
 
 | State | Gear | Throttle | Brake |
 |---|---|---|---|
@@ -228,7 +230,7 @@ The encoder never sends a bad command. It fixes the value and logs it. An unknow
 | Pedal and brake both above zero | ERROR log, the pedal is set to 0 |
 | Malformed frame passed to a decoder | `ValueError`. The caller decides what to do |
 | Stale or wrong measured speed | The bridge trusts it, and may think the shuttle is stopped. The caller must keep it fresh |
-| E-stop engaged | Only a power cycle of the shuttle clears it |
+| E-stop engaged | Only a power cycle of the shuttle clears it. [[trajectory_controller]] keeps requesting it until the node restarts, so restart the node first |
 | `can0` missing (adapter unplugged) | The ros2_socketcan bridge fails to configure, so it shows at startup |
 | `can0` down (not brought up after a reboot) | The nodes start, but every send fails with `Network is down`, logged once per second |
 
@@ -245,10 +247,10 @@ The encoder never sends a bad command. It fixes the value and logs it. An unknow
 colcon test --packages-select nift_control && colcon test-result --verbose
 ```
 
-[`test_can_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/test/test_can_interface.py) pins the wire format with golden bytes, encode and decode round trips, the full steering range, brake priority and malformed frames. [[nift_common]] tests `can_protocol` on its own as well. The bridge FSM has no unit test yet.
+[`test_can_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/test/test_can_interface.py) pins the wire format with golden bytes, encode and decode round trips, the full steering range, brake priority and malformed frames. [[nift_common]] tests `can_protocol` on its own as well. [`test_vehicle_bridge.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/test/test_vehicle_bridge.py) tests the bridge FSM.
 
 <details>
-<summary>All six test groups</summary>
+<summary>All seven test groups</summary>
 
 | Test | What it checks |
 |---|---|
@@ -258,6 +260,7 @@ colcon test --packages-select nift_control && colcon test-result --verbose
 | Steering warnings | Full lock in radians passes without a warning, a real out-of-range angle warns and is clipped |
 | Brake priority and raw decoding | Brake priority survives a round trip. The decoder reports a foreign frame unfiltered and accepts a longer DLC |
 | Malformed frames | Both decoders raise `ValueError` for a wrong ID, short DLC, extended, RTR or error frame, or an unknown gear |
+| Bridge FSM (`test_vehicle_bridge.py`) | No direct edge between forward and reverse, the brake floor of 50, pedal and brake never together, and the speed sign in every state, negative through `BRAKING_TO_FORWARD` |
 
 </details>
 

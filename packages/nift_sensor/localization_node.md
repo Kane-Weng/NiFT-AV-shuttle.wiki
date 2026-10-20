@@ -102,7 +102,7 @@ In SAFE_STOP with the filter, the controller holds the steering angle it was com
 
 ### 3.4 Antenna distance at start
 
-The lever arms of the two antennas come from `nift_common`'s `vehicle.yaml` and are not measured yet. If the distance the antennas actually report differs from the configured one, a strict filter would refuse every start pair. Instead, at the first start, the filter collects tight pairs at rest. Once five of them agree within 6 cm, it adopts their median as the antenna distance and moves the rear lever arm to match. The front lever arm stays, because it defines `base_link` as in [[shuttle_tf_node]], so a wrong front value only shifts the pose along the heading, exactly as in direct mode. The node logs a warning once, and the status shows `antenna_baseline_source measured`. A restart never relearns the distance, because the geometry can't change during a run.
+The lever arms of the two antennas come from `nift_common`'s `vehicle.yaml` and are not measured yet. If the distance the antennas actually report differs from the configured one, a strict filter would refuse every start pair. Instead, at the first start, the filter collects tight pairs, at rest or within one receiver epoch while driving. Once five of them agree within 6 cm, it adopts their median as the antenna distance and moves the rear lever arm to match. The front lever arm stays, because it defines `base_link` as in [[shuttle_tf_node]], so a wrong front value only shifts the pose along the heading, exactly as in direct mode. The node logs a warning once, and the status shows `antenna_baseline_source measured`. A restart never relearns the distance, because the geometry can't change during a run.
 
 ## 4. Configuration
 
@@ -131,7 +131,7 @@ The shuttle's values are in [`config/localization.yaml`](https://github.com/Kane
 | Correct | `filter.gate_pos` | 13.8 | Position gate, chi-square with 2 degrees of freedom at 99.9 % |
 | | `filter.stale_drain` | 0.5 | How fast the backlog after a gap is assumed to drain, in s per s |
 | Status | `filter.ok_age_s` | 0.5 s | No accepted position this long gives DEGRADED |
-| | `filter.bridge_s`, `filter.bridge_m` | 1.5 s, 3.0 m | Bridging longer or further than this gives LOST |
+| | `filter.bridge_s`, `filter.bridge_m` | 1.5 s, 3.0 m | Bridging longer or further than this gives LOST. Keep `bridge_s` at least 0.3 s below `beacon_node`'s `hygiene.reset_s` |
 | | `filter.settle_s` | 0.5 s | DEGRADED after a start |
 | Start | `filter.reinit_yaw_deg` | 20° | A restart pair must agree with the dead-reckoned heading |
 | | `filter.baseline_tol_m` | 0.15 m | Start pair distance tolerance |
@@ -151,7 +151,7 @@ The node never stops publishing on its own. Every problem shows up in the status
 | Problem | What the node does | Status |
 |---|---|---|
 | No GNSS pair yet | Publishes status only, no pose | LOST `uninitialised`, with what it waits for |
-| Antenna distance is not the configured one | Learns it at rest at the first start, then starts | DEGRADED `settling`, then OK. Logged once |
+| Antenna distance is not the configured one | Learns it from tight pairs at the first start, then starts | DEGRADED `settling`, then OK. Logged once |
 | Antenna distance unstable at start | Refuses to start | LOST, with the spread it saw |
 | Both antennas silent for a short time | Bridges on the model | DEGRADED `bridging` after 0.5 s |
 | Silent longer than 1.5 s, or 3 m driven | Dead-reckons, must not be driven on | LOST `outage` or `distance` |

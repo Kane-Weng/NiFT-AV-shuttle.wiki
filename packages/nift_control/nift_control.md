@@ -31,7 +31,7 @@ The package has no launch file of its own. The system launch in [[nift_bringup]]
 
 | File | Read by | What it holds |
 |---|---|---|
-| [`config/planning.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/config/planning.yaml) | `trajectory_controller` | lookahead, speeds, goal ramp, safety filter, watchdog timeouts, DEGRADED speed cap |
+| [`config/planning.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/config/planning.yaml) | `trajectory_controller` | lateral controller, lookahead, speeds, goal ramp, safety filter and the braking it plans with, watchdog timeouts, DEGRADED speed cap |
 | [`config/adrc_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/config/adrc_params.yaml) | `trajectory_controller`, and `longitudinal_test adrc` and `tune` as their defaults | ADRC gains `b0`, `w_cl`, `k_eso` and the bridge's `zero_speed_tolerance` |
 | [`config/garage_pad.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/config/garage_pad.yaml) | `longitudinal_test monitor` | the test pad drawn in the monitor window. The public copy is an example pad at the map origin |
 
@@ -47,6 +47,9 @@ colcon test --packages-select nift_control && colcon test-result --verbose
 |---|---|
 | `test/test_can_interface.py` | The CAN wire format: golden bytes, round trips, steering rounding and limits, brake priority and malformed frames. Details on [[dbw_interface]] |
 | `test/test_localization_source.py` | The `trajectory_controller` node without DDS: GNSS and localization watchdogs, the DEGRADED speed cap, refused starts, SAFE_STOP steering, diagnostics. Details on [[trajectory_controller]] |
+| `test/test_trajectory_controller.py` | The node again: `/safe_stop` in every mode, the E-stop frame and its latch, the speed sign while braking to forward, no SAFE_STOP from a stale obstacle reading, MANUAL's check behind while reversing, `lateral_controller` and the braking parameters |
+| `test/test_safety_filters.py` | The filters plan with the measured braking: stopping distance, the speed caps, a simulated approach at 1 to 2 m/s, no stale close reading, the rear check |
+| `test/test_vehicle_bridge.py` | The bridge FSM: no direct edge between forward and reverse, the brake floor, pedal and brake never together, the speed sign in every state |
 | `test/test_steer_util.py` | The steering helpers of `longitudinal_test`: sequence parsing, the predicted turn while stopping, how the `0x301` acknowledgement follows a command |
 | `test/test_longitudinal_ack.py` | `longitudinal_test` decodes the `0x301` acknowledgement with the shared steering decoder and ignores other frames |
 | `test/test_flake8.py`, `test/test_pep257.py` | Code and docstring style |

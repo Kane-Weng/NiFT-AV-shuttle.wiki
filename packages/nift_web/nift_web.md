@@ -30,10 +30,10 @@ The page is a full-screen map with a sidebar. The header shows the connection to
 
 | Panel | Shows | Sends |
 |---|---|---|
-| `MapView` | OpenStreetMap tiles with the Lanelet2 road network, the planned path, the goal and the shuttle as an arrow turned to its heading | `/goal_pose` when the operator clicks the map in goal mode |
-| `ControlPanel` | AUTO, MANUAL or SAFE STOP | Start Navigation, E-STOP, Resume, the mode toggle, and manual driving |
+| `MapView` | OpenStreetMap tiles with the Lanelet2 road network, the planned path, the obstacles, the goal and the shuttle as an arrow turned to its heading | `/goal_pose` when the operator clicks the map in goal mode |
+| `ControlPanel` | AUTO, MANUAL, SAFE STOP or E-STOP, and the controller's reply to each button | Start Navigation, Stop, E-STOP, Resume, the mode toggle, and manual driving |
 | `TelemetryPanel` | the controller's `/nav_telemetry` text as a table, and a speed history chart | |
-| `ObstacleRadar` | the obstacle polygon around the shuttle, with distance rings | |
+| `ObstacleRadar` | the obstacles around the shuttle, with distance rings | |
 | `NodeHealthChecker` | every status on `/diagnostics`, with the worst level as a summary bar | |
 
 ### 3.1 Topics and services
@@ -41,7 +41,7 @@ The page is a full-screen map with a sidebar. The header shows the connection to
 The topic table shows what one message looks like. The examples tell one small story: the shuttle drives a route at 1.8 m/s with an obstacle 6 m ahead.
 
 <details>
-<summary>All 8 topics the dashboard reads</summary>
+<summary>All 9 topics the dashboard reads</summary>
 
 | Topic | Example | Reads as | Type |
 |---|---|---|---|
@@ -50,27 +50,29 @@ The topic table shows what one message looks like. The examples tell one small s
 | `/gnss/vel` | `twist.linear.x 1.8` | 1.8 m/s, for the speed chart | `geometry_msgs/TwistStamped` |
 | `/planned_path` | 240 poses in `map` | the cyan route line | `nav_msgs/Path` |
 | `/lanelet_map_markers` | a few hundred line strips | the blue road network | `visualization_msgs/MarkerArray` |
-| `/obstacles` | one polygon, 4 corners, 6.2 m ahead in `base_link` | the red shape on the radar | `geometry_msgs/PolygonStamped` |
+| `/obstacles` | one polygon, 4 corners, 6.2 m ahead in `base_link` | one obstacle, a red shape on the radar and the map | `geometry_msgs/PolygonStamped` |
+| `/tf` | `map → base_link`, `x 40.0, y −18.0`, yaw 0° | the shuttle facing east, to put the obstacles on the map | `tf2_msgs/TFMessage` |
 | `/nav_telemetry` | `STATUS:    NAVIGATING` then `Curr V: 1.80 m/s`, `Obs Dist: 4.48 m`, … | one row per line in the table | `std_msgs/String` |
 | `/diagnostics` | `beacon_node: OK`, `lidar_node: OK` | one row per status | `diagnostic_msgs/DiagnosticArray` |
 
 </details>
 
 <details>
-<summary>All 6 topics and services the dashboard sends</summary>
+<summary>All 7 topics and services the dashboard sends</summary>
 
 | Name | Kind | Example | Reads as |
 |---|---|---|---|
 | `/goal_pose` | topic, `geometry_msgs/PoseStamped` | `x 52.4, y −18.0` in `map` | plan a route to this point ([[waypoint_node]]) |
-| `/teleop_cmd_vel` | topic, `geometry_msgs/Twist` at 10 Hz | `linear.x 1.0, angular.z 0.17` | 1 m/s with 10° of steering, in manual mode |
+| `/teleop_cmd_vel` | topic, `geometry_msgs/Twist` at 10 Hz while a key is held | `linear.x 1.0, angular.z 0.17` | 1 m/s with 10° of steering, in manual mode |
 | `/start_navigation` | service, `std_srvs/Trigger` | `{}` | follow the planned path |
 | `/toggle_manual_mode` | service, `std_srvs/Trigger` | `{}` | switch between AUTO and MANUAL |
-| `/trigger_estop` | service, `std_srvs/Trigger` | `{}` | enter SAFE_STOP now |
+| `/safe_stop` | service, `std_srvs/Trigger` | `{}` | pause now. A driving shuttle brakes into SAFE_STOP, which `/resume` leaves |
+| `/trigger_estop` | service, `std_srvs/Trigger` | `{}` | latch ESTOP, with the E-stop frame and full brake, until a controller restart and a shuttle power cycle |
 | `/resume` | service, `std_srvs/Trigger` | `{}` | leave SAFE_STOP for IDLE |
 
 </details>
 
-The four services and `/teleop_cmd_vel` belong to [[trajectory_controller]]. Note that `angular.z` on `/teleop_cmd_vel` carries a steering angle in radians, not a turn rate. That is how the controller reads it.
+The five services and `/teleop_cmd_vel` belong to [[trajectory_controller]]. Note that `angular.z` on `/teleop_cmd_vel` carries a steering angle in radians, not a turn rate. That is how the controller reads it.
 
 ### 3.2 Setting a goal and starting a run
 
@@ -79,22 +81,27 @@ The four services and `/teleop_cmd_vel` belong to [[trajectory_controller]]. Not
   <img alt="Setting a goal and starting navigation from the dashboard" src="images/diagrams/nift_web-goal-light.svg">
 </picture>
 
-The operator presses Set Goal and clicks the map. The app converts the click from latitude and longitude into `map` metres and publishes `/goal_pose`. [[waypoint_node]] plans a route and publishes `/planned_path`, which rosbridge forwards to the browser as JSON, and the route appears on the map. Start Navigation calls the Trigger service. The controller starts to follow the path, and the next `/nav_telemetry` message switches the status to NAVIGATING.
+The operator presses Set Goal and clicks the map. The app converts the click from latitude and longitude into `map` metres and publishes `/goal_pose`. [[waypoint_node]] plans a route and publishes `/planned_path`, which rosbridge forwards to the browser as JSON, and the route appears on the map. Start Navigation calls the Trigger service. The controller starts to follow the path, and the next `/nav_telemetry` message switches the status to NAVIGATING. The button shows the controller's reply. If the controller refuses, for example without a path or in SAFE_STOP, the button reads "Not Started" and the reason appears under it.
 
 ### 3.3 The control panel
 
-The panel reads the `STATUS` line of `/nav_telemetry` to decide which view to show.
+The panel reads the `STATUS` line of `/nav_telemetry` to decide which view to show. Every button shows what the controller answered, so a refusal or a failed call is never shown as a success.
 
-- **AUTO** (any other status): Set Goal, Start Navigation and E-STOP.
-- **MANUAL**: two sliders for speed (0 to 3 m/s) and steering (0 to 15°), and the keys W, A, S and D or the arrow keys. While the panel is open it publishes a `Twist` every 100 ms, and a zero `Twist` when no key is held. Space stops at once. When reversing, the steering sign flips, so the left key always turns left.
+- **AUTO** (any other status): Set Goal, Start Navigation, Stop and E-STOP. Stop is enabled only while NAVIGATING.
+- **MANUAL**: two sliders for speed (0 to 3 m/s) and steering (0 to 15°), and the keys W, A, S and D or the arrow keys. While a key is held the panel publishes a `Twist` every 100 ms. When the last key is released it sends one zero `Twist` and then nothing. The controller keeps the last command, so that zero is the stop. A page that loses focus sees no key releases, so it releases every key. Space always sends a zero. When reversing, the steering sign flips, so the left key always turns left. Stop and E-STOP sit below.
 - **SAFE STOP**: a warning, Resume and E-STOP. The mode toggle is disabled until the operator resumes.
+- **E-STOP**: the controller's latched `ESTOP`. It refuses to start, resume or switch mode until it restarts, and the shuttle's own latch needs a power cycle. The view shows a notice and E-STOP.
+
+The two stop buttons do different jobs. **Stop** is the pause. It calls `/safe_stop`, the controller brakes into SAFE_STOP, and Resume continues. **E-STOP** latches, and its button says so. It is for emergencies, not for a pause.
 
 > [!CAUTION]
-> The browser E-STOP is a software stop. It asks the controller to enter SAFE_STOP over the network, so it depends on Wi-Fi, rosbridge and the controller all working. It never replaces the shuttle's physical emergency stop.
+> The browser E-STOP travels through software. It asks the controller to latch its ESTOP over the network, so it depends on Wi-Fi, rosbridge and the controller all working. It never replaces the shuttle's physical emergency stop.
 
 ### 3.4 Map coordinates
 
 The stack works in a flat `map` frame, in metres east and north of a fixed origin. Leaflet, the map library, works in latitude and longitude. `coordinates.ts` converts between them with `proj4` and UTM zone 17N, the projection Lanelet2's `UtmProjector` uses for our origin. [[Coordinate Frames and TF2]] explains the frames.
+
+Obstacles arrive in `base_link`, relative to the shuttle. [[lidar_node]] sends one polygon per obstacle, all with the stamp of their LiDAR frame, and an empty polygon when it sees nothing. The app collects the polygons of the latest frame the same way [[trajectory_controller]] does. For the map it moves each polygon into `map` with the latest `map → base_link` transform from `/tf`. The radar draws the `base_link` points as they are.
 
 ## 4. Launch files
 
@@ -125,18 +132,19 @@ A few values in the app are copies of [[nift_common]]: the map origin, the UTM z
 
 ## 6. Known limitations
 
-- `MapView` draws `/obstacles` as if the points were in `map`. `lidar_node` publishes them in `base_link`, so the polygon on the map lands near the map origin instead of next to the shuttle. The radar reads the same topic correctly.
-- The app ignores service responses. Start Navigation shows "Navigation Started" even when the controller refuses, for example with no path or in SAFE_STOP. The reason only appears in the controller's log.
-- The control panel recognizes MANUAL and SAFE_STOP. In the controller's latched ESTOP state it shows the AUTO view.
+- The controller has no timeout on `/teleop_cmd_vel`. If the connection drops while a key is held, the final zero never arrives and the shuttle keeps the last command until another stop.
+- The controller publishes no status in IDLE until something changes. After a controller restart the panel keeps the last status it saw, for example E-STOP, until a new one arrives or the page reloads.
+- The map shows obstacles only after a `map → base_link` transform has arrived. The radar doesn't need one.
 - The radar rings (0.8 m, 2 m and 10 m) are fixed in the code. They mirror the settings of the [[Safety Filters]] but aren't checked against them.
 
 ## 7. Tests
 
-The package has no unit tests. Three checks cover it.
+`nift_web` has no unit tests. The app has a few, for the obstacle frames and the control panel's logic. Four checks cover both.
 
 ```bash
 colcon build --packages-select nift_web          # installs the launch file
 cd nift_web_frontend && npm ci && npm run build  # type-checks with tsc, then bundles
+npm test                                         # unit tests, Node's own test runner (Node 22.6 or newer)
 colcon test --packages-select nift_common        # test_consistency checks the copied values
 ```
 

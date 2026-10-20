@@ -25,19 +25,27 @@ The operator's controls, from top to bottom.
 |---|---|
 | **Start Navigation** | Calls `/start_navigation`. The controller starts to follow the planned route. The button greys out while the shuttle drives, and in manual mode |
 | **Enable Manual / Disable Manual** | Calls `/toggle_manual_mode`. In manual mode the controller drives from the teleop commands instead of the route |
-| **E-STOP** | Calls `/trigger_estop`. The controller enters its safe stop state and brakes |
-| **Resume Navigation** | Appears only in safe stop. Calls `/resume`, which takes the controller back to idle |
+| **Stop** | Calls `/safe_stop`, the soft stop. While navigating or in manual mode, the controller brakes and holds in safe stop |
+| **E-STOP** | Calls `/trigger_estop`, the hardware E-stop. The controller sends the E-stop frame and holds full brake. It latches until the controller restarts and the shuttle is power-cycled |
+| **Resume Navigation** | Appears only in safe stop, not after an E-stop. Calls `/resume`, which takes the controller back to idle |
+| Reply line | Shows the last service reply under the buttons: a tick and the message, or a cross and the reason a request was refused |
 | Telemetry box | Shows `/nav_telemetry` as a two-column table. The status value is coloured by mode, so navigating, manual, safe stop and E-stop read at a glance |
 | **Speed** and **Steer** | The teleop speed (0.1 to 3.0 m/s) and steering angle (3° up to the 15° full lock) |
 | Teleop zone | Click it to drive with WASD or the arrow keys. Space stops. Clicking anywhere else stops the shuttle |
 | **View** buttons | Switch the 3D camera to the config's saved views: Chase, Top-down, Map and Orbit |
 
-The panel learns the controller's mode from the telemetry text, by looking for the line `STATUS:    MANUAL`, `IDLE` or `SAFE_STOP`. When the E-STOP is pressed, the buttons change once the controller reports `SAFE_STOP`, not before. The one exception is Start Navigation, which shows "Navigation Running" as soon as the request is sent. If the service doesn't exist, the button says "Service Not Found!" instead.
+The panel learns the controller's mode from the `STATUS` line of the telemetry. It splits the line at its colon and trims the value, so the spacing doesn't matter. The buttons change once the controller reports the new mode, not when a button is pressed.
+
+- **Safe stop:** Resume appears, and Start, Manual and Stop grey out.
+- **E-stop:** everything but E-STOP greys out, the teleop zone too, and the Start button turns red with "E-STOPPED: restart, then power-cycle". Resume stays hidden, because the controller would refuse it.
+- **No telemetry for 2 s** in either view means the controller was restarted or is gone. A restarted controller starts in idle and sends nothing, so the panel leaves the view and says so on the reply line.
+
+Start Navigation shows "Starting..." until the reply. On success it shows "Navigation Running". If the controller refuses, the button comes back and the reply line says why, for example `✖ /start_navigation: Cannot start: no valid path loaded.`
 
 Keyboard teleop works like a steering wheel. W and S set the speed forward or back, and A and D turn the front wheels left or right, in either gear. While the teleop zone has focus, the panel publishes a `geometry_msgs/Twist` on `/teleop_cmd_vel` at 10 Hz. `linear.x` is the speed in m/s and `angular.z` holds the steering angle in radians, not a yaw rate. The first key press also asks for manual mode if the controller isn't in it yet. When the zone loses focus, the panel sends one zero command so the shuttle stops at once.
 
 > [!WARNING]
-> **The E-STOP button is a software stop.** It asks `trajectory_controller` to brake. If that node is down, nothing happens. The physical E-stop on the shuttle is the real safety device.
+> **Stop and E-STOP are requests to `trajectory_controller`.** If that node is down, nothing happens, and the reply line says the service isn't available. The physical E-stop on the shuttle is the real safety device.
 
 ### 2.2 TF Monitor (TfMonitorPanel)
 
@@ -72,7 +80,7 @@ To add a panel to another RViz config, use **Panels → Add New Panel → nift_r
 
 ## 5. Tests
 
-The package has no unit tests. `colcon test` runs the ament C++ linters: uncrustify (the ROS 2 code style), cppcheck, lint_cmake and xmllint. cpplint and the copyright check are switched off in `CMakeLists.txt`.
+The package has no unit tests. We checked the Navigation panel by loading it through pluginlib in an offscreen Qt and driving it with fake telemetry and services. `colcon test` runs the ament C++ linters: uncrustify (the ROS 2 code style), cppcheck, lint_cmake and xmllint. cpplint and the copyright check are switched off in `CMakeLists.txt`.
 
 ```bash
 colcon build --symlink-install --packages-up-to nift_rviz_plugins

@@ -93,17 +93,27 @@ Potential fields are cheap and react at once. Their known problems are local min
 
 | `filter_type` | Class | What it does |
 |---|---|---|
-| `cbf` (default) | `KinematicCBFFilter` | caps the speed at $`\gamma\,h`$, with $`\gamma = 1.0`$ fixed in the node and $`d_{min}`$ = `min_safe_dist`. Steering passes through |
-| `distance_stop` | `DistanceStopFilter` | stops below `min_safe_dist` + `safe_dist_gain` × speed and releases 0.5 m further out. Steering passes through |
-| `potential_field` | `PotentialFieldAvoidanceFilter` | steers up to 15° away from the nearest point ahead within 10 m, tapers the speed for corridor points, and stops below 2 m. These values are constructor defaults, not parameters |
+| `cbf` (default) | `KinematicCBFFilter` | caps the speed at $`\gamma\,h`$, with $`\gamma = 1.0`$ fixed in the node and $`d_{min}`$ = `min_safe_dist`, and never above the speed that can still stop within $`h`$. Steering passes through |
+| `distance_stop` | `DistanceStopFilter` | stops below `min_safe_dist` plus the larger of `safe_dist_gain` × speed and the stopping distance, and releases 0.5 m further out. Steering passes through |
+| `potential_field` | `PotentialFieldAvoidanceFilter` | steers up to 15° away from the nearest point ahead within 10 m, tapers the speed for corridor points, never faster than it can stop before 2 m, and stops below 2 m. These values are constructor defaults, not parameters |
 | `none` | `PassThroughFilter` | passes everything through and never reports an obstacle. The launch uses it when perception is off, and the node logs a warning |
 
-All filters use a straight corridor of half the shuttle's width plus 0.3 m. They measure clearance from `base_link` minus half the shuttle's diagonal, which is a little more than the distance to the front bumper. They report `CLEAR`, `OBJECT_DETECTED` or `BLOCKED`, which the node publishes on its diagnostics.
+All filters use a straight corridor of half the shuttle's width plus 0.3 m. They measure clearance from `base_link` minus half the shuttle's diagonal, which is a little more than the distance to the front bumper. They report `CLEAR`, `OBJECT_DETECTED` or `BLOCKED`, which the node publishes on its diagnostics. When no obstacle is ahead, each reports the nearest one as infinitely far, so an old close reading can't stop the shuttle again.
+
+Every filter plans its stops with the shuttle's measured braking. Field tests ([[longitudinal_test]]) measured 0.5 to 0.65 m/s² at full brake, with the speed reacting 0.5 to 0.7 s after the command. The filters take the weak end of both, `brake_decel_mps2` (0.5 m/s²) after `brake_delay_s` (0.7 s), so the stopping distance is $`v \cdot 0.7 + v^2 / (2 \cdot 0.5)`$. Before, `cbf` asked for $`\gamma\,v`$ of deceleration, 2 m/s² at 2 m/s.
+
+| Speed | Stopping distance | `cbf` and `distance_stop` start to slow at (before) |
+|---|---|---|
+| 1.0 m/s | 1.7 m | 3.7 m (3.0 m, 3.5 m) |
+| 1.5 m/s | 3.3 m | 5.3 m (3.5 m, 4.25 m) |
+| 2.0 m/s | 5.4 m | 7.4 m (4.0 m, 5.0 m) |
+
+<sub>Clearance from the shuttle's edge, with `min_safe_dist` 2 m.</sub>
 
 Behind the filter, the node keeps two harder checks. An obstacle ahead closer than `collision_zone_dist` (0.8 m), in or out of the corridor, triggers SAFE_STOP, which holds full brake until an operator calls `/resume`. And with any filter except `none`, no usable `/obstacles` for `obstacle_timeout_s` also triggers SAFE_STOP, because a filter with no data would see an empty road. Both are described on the node page.
 
 > [!CAUTION]
-> **The filters assume more braking than the shuttle has.** Field tests ([[longitudinal_test]]) measured at most about 0.6 m/s² of braking, after a 0.5 to 0.7 s delay. With $`\gamma = 1.0`$ the CBF asks for $`1.0 \times v`$ of deceleration, so 2 m/s² at 2 m/s. And when a filter sets the speed to zero, ADRC's own stop brakes only lightly. It took 5.2 to 5.4 m from 1.5 m/s, while `distance_stop` leaves 4.25 m at that speed. Until the filters account for the real brake, the collision-zone SAFE_STOP and the safety driver are the backstop.
+> **ADRC doesn't brake for a filter.** When a filter lowers the target speed, ADRC eases the pedal over several seconds instead of braking. On the shuttle, ADRC's own stop took 5.2 to 5.4 m from 1.5 m/s. In the [[Web Playground]], with the shuttle's fitted plant at about 1.9 m/s, the pedal stayed on until the collision-zone SAFE_STOP. Until the speed loop brakes when a filter asks, that SAFE_STOP and the safety driver are the backstop.
 
 ## 3. References
 

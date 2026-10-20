@@ -81,16 +81,15 @@ The navigation configs save five camera views: Chase, Chase high, Top-down, Map 
 |---|---|---|
 | `description_file` | `vehicle.urdf.xacro` | Which file in `description/` to expand |
 | `gui` | `true` | Start the slider window and RViz |
-| `use_sim_time` | `true` | Pass `false` when no simulator publishes `/clock` |
+| `use_sim_time` | `false` | Pass `true` only next to a simulator that publishes `/clock`. All three nodes take it |
 
 </details>
 
 ```bash
-ros2 launch shuttle_description robot_view.launch.py use_sim_time:=false
+ros2 launch shuttle_description robot_view.launch.py
 ```
 
-> [!TIP]
-> `robot_view.rviz` uses `map` as its fixed frame, and this launch file publishes no `map` frame. Set **Global Options → Fixed Frame** to `base_link` to see the model.
+`robot_view.rviz` uses `base_link` as its fixed frame, because this launch file publishes no `map` frame. Until October 2026 it used `map`, and `use_sim_time` defaulted to true, so the view showed nothing on the shuttle without changes by hand.
 
 ## 5. Configuration
 
@@ -112,7 +111,7 @@ There is nothing to configure in this package. To change a size or a sensor moun
 
 ## 6. Tests
 
-The package has no tests of its own. The URDF checks live in `nift_common`'s `test_consistency.py`, as described above. To check the model by hand, expand it and parse it.
+`test/test_description.py` builds the URDF from the package's sources and checks that `base_link` is its only root, so `map → base_link` from the localization never gives it a second parent. It also checks that every frame the RViz configs name is one the stack publishes, and that `robot_view.launch.py` defaults to wall time. The checks of the numbers against `vehicle.yaml` live in `nift_common`'s `test_consistency.py`, as described above. To check the model by hand, expand it and parse it.
 
 ```bash
 xacro $(ros2 pkg prefix shuttle_description)/share/shuttle_description/description/vehicle.urdf.xacro > /tmp/shuttle.urdf

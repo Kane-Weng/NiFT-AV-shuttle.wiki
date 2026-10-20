@@ -83,7 +83,16 @@ A pair that passes becomes the accepted pair, which the timer publishes. A pair 
 Every delivery also goes out on `/gnss/raw/front` or `/gnss/raw/rear`, with status FIX or NO_FIX, and every dropped one on `/gnss/hygiene` with its verdict. [[localization_node]] uses both.
 
 > [!IMPORTANT]
-> **The antenna distance is learned at rest.** By default the checks don't know how far apart the antennas are. They learn it from the median of the first 20 pairs taken while the shuttle stands still, and accept nothing before that. Start the node with the shuttle at rest, or set `hygiene.antenna_baseline_m`. Diagnostics show `antenna baseline (m): learning` until it is done.
+> **The antenna distance is learned at start-up.** The checks learn how far apart the antennas are and accept nothing before that. At rest it takes about a second. While driving it takes 2 to 8 s, and the distance is learned again at the next stop. Diagnostics show `antenna baseline (m): learning` until it is done.
+
+<details>
+<summary><b>How the distance is learned while driving</b></summary>
+
+The checks take the median of the latest 20 learning pairs once 3/4 of them agree within 5 cm. At rest every pair counts. While driving, a pair counts only if its two stamps are so close that the speed moves an antenna at most 5 cm between them. Such a pair comes from one receiver epoch, while a pair an epoch apart would make the distance too long or too short. Old positions from a backlog after a gap carry fresh stamps, so they can look close, but they disagree with the rest and the 3/4 rule keeps them out. In the sim's model of the real feed, a start while driving learns the distance within 1 cm, after 2 to 8 s (longer near top speed).
+
+If one antenna lagged through the whole learning, every moving pair would be off by the same amount, and the 3/4 rule could not tell. So a distance learned while driving is learned again the next time the shuttle stands still, and diagnostics show `antenna baseline learned: while moving` until then. Until October 2026 the node learned only at rest, so a restart while driving published nothing until the next stop.
+
+</details>
 
 ### 3.3 Publishing
 
@@ -142,13 +151,13 @@ The connection settings come from environment variables, which act on the connec
 | | `hygiene.stuck_s` | 0.3 s | Moving, the same position first stamped longer ago is a stuck feed |
 | | `hygiene.time_jump_s` | 0.3 s | Stamp interval and arrival interval differing by more is a clock jump |
 | | `hygiene.order_tol_m` | 0.05 m | Moving, a position this far behind the antenna's own track is an older epoch |
-| Per pair | `hygiene.antenna_baseline_m` | 0 | Front to rear distance. 0 learns it at rest |
-| | `hygiene.baseline_learn_pairs` | 20 | Pairs at rest used to learn it |
+| Per pair | `hygiene.antenna_baseline_m` | 0 | Front to rear distance. 0 learns it at start-up |
+| | `hygiene.baseline_learn_pairs` | 20 | Pairs used to learn it, 3/4 of which must agree within 5 cm |
 | | `hygiene.baseline_tol_m` | 0.15 m | Allowed error of the pair length, plus what the speed explains |
 | | `hygiene.heading_tol_deg` | 5° | Allowed heading change from the last accepted pair, plus what the distance driven allows |
 | | `hygiene.step_tol_m` | 0.3 m | Allowed midpoint jump across the direction of travel |
 | | `hygiene.along_tol_m` | 0.5 m | Allowed midpoint jump along it |
-| | `hygiene.reset_s` | 2.0 s | With no accepted pair this long, re-anchor on the next consistent one |
+| | `hygiene.reset_s` | 2.0 s | With no accepted pair this long, re-anchor on the next consistent one. Keep it at least 0.3 s above [[localization_node]]'s `filter.bridge_s` |
 | | `hygiene.pair_window_s` | 0.5 s | Front and rear stamps at most this far apart to form a pair |
 | | `hygiene.sync_s` | 0.15 s | And this close for the pair to become the reference |
 
@@ -177,7 +186,7 @@ The node reports its health through ROS diagnostics under the name `GNSS Interfa
 | Octane stops sending new positions | Stale gate closes after `gnss_timeout_s` | `/gnss/*` silent, one warning, diagnostics ERROR `STALE` |
 | Late, stuck or older positions | Dropped by the checks | `/gnss/hygiene` names the verdict, the counts in diagnostics rise |
 | Antennas swapped, or one jumps | The pair fails the checks, the gate closes | Silence until the re-anchor after `reset_s` |
-| Started while moving | Waits for 20 pairs at rest to learn the antenna distance | `/gnss/*` silent, diagnostics show `learning` |
+| Started while moving | Learns the antenna distance from pairs of one epoch, then again at the next stop | `/gnss/*` silent for a few seconds, diagnostics show `learning` |
 | Update without a speed | Skips `/gnss/vel` for that tick | `/gnss/fix` and `/gnss/heading_deg` continue |
 
 </details>
@@ -206,7 +215,7 @@ The node logs `socket connected, sending auth`, then `auth_ok, joining channels 
 
 | Test | Covers |
 |---|---|
-| `test_gnss_hygiene.py` | The feed checks on synthetic feeds shaped like the shuttle bags: clean drives and full-lock turns, reversing, older epochs, stuck feeds, out-of-order stamps, swaps, one-antenna jumps, RTK float scatter, re-anchoring, clock steps and late bursts |
+| `test_gnss_hygiene.py` | The feed checks on synthetic feeds shaped like the shuttle bags: clean drives and full-lock turns, reversing, older epochs, stuck feeds, out-of-order stamps, swaps, one-antenna jumps, RTK float scatter, re-anchoring, clock steps and late bursts, the antenna distance learned while driving (also with a backlog or one antenna lagging), and `filter.bridge_s` against `reset_s` |
 | `test_octane_client.py` | `normalize()` on both payload formats, and the knots to m/s conversion |
 | `test_shuttle_tf_heading.py` | The heading from `compute_heading_from_beacons`, fed through [[shuttle_tf_node]], gives the pose back |
 

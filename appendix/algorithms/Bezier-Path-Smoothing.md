@@ -126,16 +126,17 @@ Two ways to get from there to the final list are common.
 
 ## 2. In our stack
 
-[[waypoint_node]] uses cubic Bezier curves in three places. The entry curve joins the shuttle to the first lane point, the exit curve joins the last lane point to the goal, and the direct curve joins the shuttle to the goal when the map is skipped. Our choices are these.
+[[waypoint_node]] uses cubic Bezier curves in four places. The entry curve joins the shuttle to the first lane point, the exit curve joins the last lane point to the goal, and the direct curve joins the shuttle to the goal when the map is skipped. At a lane change an S-curve moves the path across to the new lane. Our choices are these.
 
 - Handles are $`h = 0.7\,d`$ along the start and end headings ([`cubic_bezier_pts`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/geometry.py#L88-L124)).
 - Each curve is sampled in `bridge_bezier_pts` equal steps of $`t`$ (8 by default). Ends less than 0.1 m apart give a straight segment, and the node skips entry and exit curves shorter than 0.5 m.
 - The joined path is thinned with a stride of `path_downsample_stride` (5 by default), keeping the last point ([`downsample_path_points`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/geometry.py#L140-L164)). The direct curve is not thinned.
 - The joins to the lane are $`G^1`$. The entry curve arrives along the lane's first segment, and the exit curve leaves along its last segment.
-- The three-point radius check exists ([`circumradius`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/geometry.py#L17-L52)), but only the unused A\* search calls it. The curves are not checked against the shuttle's 7.8 m minimum radius.
+- Lane change S-curves have handles of $`d/3`$ and a point every metre. Between straight lanes that is close to the smoothstep profile, so a 3.5 m move over 20 m bends at about 19 m at its ends. The planner tries longer S-curves, up to 60 m, until the tightest radius is at least 8.55 m (the 7.8 m with a 10% margin), as far as the route leaves room.
+- Every published path goes through the three-point radius check ([`circumradius`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/geometry.py#L17-L52)), before thinning. A curve below the shuttle's 7.8 m minimum radius gives a warning and a WARN status, but the path is published as it is.
 
 > [!WARNING]
-> **Our curves can be tighter than the shuttle can turn.** With $`k = 0.7`$, a 90° corner with 10 m legs has a tightest radius of about 2.7 m. An entry curve that shifts the shuttle 3.5 m sideways over 10 m has about 2.7 m too, and over 20 m about 7.5 m. All are below the 7.8 m the shuttle needs. The shuttle then can't follow the curve exactly and drives a wider line. Handles near $`0.39\,d`$ and a radius check on the published path would fix most of this.
+> **Our curves can be tighter than the shuttle can turn.** With $`k = 0.7`$, a 90° corner with 10 m legs has a tightest radius of about 2.7 m. An entry curve that shifts the shuttle 3.5 m sideways over 10 m has about 2.7 m too, and over 20 m about 7.5 m. All are below the 7.8 m the shuttle needs. The shuttle then can't follow the curve exactly and drives a wider line. The node now warns about such a curve but doesn't change it. Handles near $`0.39\,d`$ would fix most of this.
 
 ## 3. References
 

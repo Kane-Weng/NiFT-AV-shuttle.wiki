@@ -69,7 +69,7 @@ Many DBW systems expect a steady stream of commands. If the stream stops, becaus
 
 ## 2. In our stack
 
-The NiFT shuttle is a drive-by-wire vehicle with one DBW ECU on its CAN bus. [[dbw_interface]] is our mapping layer. Its vehicle bridge is a state machine that enforces the direction rule and holds a minimum brake of 50 when parked or braking to a stop. Its encoder clips every value and applies brake priority. We use two frames, a drive command on `0x101` and an E-stop on `0x100`. The shuttle's E-stop is a latch that only a power cycle clears. [[dbw_interface]] has the byte layout, the states and the tests.
+The NiFT shuttle is a drive-by-wire vehicle with one DBW ECU on its CAN bus. [[dbw_interface]] is our mapping layer. Its vehicle bridge is a state machine that enforces the direction rule and holds a minimum brake of 50 when parked or braking to a stop. Its encoder clips every value and applies brake priority. We use two frames, a drive command on `0x101` and an E-stop on `0x100`. The shuttle's E-stop is a latch that only a power cycle clears. [[trajectory_controller]] sends it on `/trigger_estop` and latches too, so it keeps requesting the E-stop and holding the brake until the node restarts. [[dbw_interface]] has the byte layout, the states and the tests.
 
 ## 3. References
 

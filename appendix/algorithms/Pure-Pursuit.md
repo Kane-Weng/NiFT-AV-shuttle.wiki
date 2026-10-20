@@ -95,10 +95,10 @@ The first term turns the wheels parallel to the path. The second steers back tow
 
 The code is in [`lateral_controllers.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/controllers/lateral_controllers.py) (`PurePursuitController`).
 
-The same file also has a `StanleyController`, with $`k = 0.5`$ and $`v_{min} = 0.5`$ m/s. The node doesn't use it. Switching to it means editing the node, because no parameter selects the lateral controller.
+The same file also has a `StanleyController`, with $`k = 0.5`$ and $`v_{min} = 0.5`$ m/s. The node uses it when its parameter `lateral_controller` is `stanley`. The default is `pure_pursuit`, and Stanley hasn't been tried on the shuttle.
 
 > [!NOTE]
-> **Known limitations.** `base_speed` is 3.5 m/s, but under CAN control the shuttle tops out near 2 m/s ([[longitudinal_test]]). So in practice the lookahead stays between 4 m and about 6.3 m. `StanleyController` places the front axle a full wheelbase ahead of `base_link`, but `base_link` sits mid-wheelbase, so its reference point is half a wheelbase too far forward. This matters only if it is switched on.
+> **Known limitations.** `base_speed` is 3.5 m/s, but under CAN control the shuttle tops out near 2 m/s ([[longitudinal_test]]). So in practice the lookahead stays between 4 m and about 6.3 m. `StanleyController` places the front axle a full wheelbase ahead of `base_link`, but `base_link` sits mid-wheelbase, so its reference point is half a wheelbase too far forward. This matters only if `lateral_controller` selects it.
 
 ## 3. References
 

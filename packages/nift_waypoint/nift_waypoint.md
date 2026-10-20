@@ -30,10 +30,10 @@ The node keeps ROS code in one file and puts the maths in small helper modules, 
 | Module | What it holds |
 |---|---|
 | [`waypoint_node.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/waypoint_node.py) | The node, its parameters, callbacks and the planning pipeline |
-| [`utils/lanelet_planner.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/lanelet_planner.py) | `LaneletPlanner`. Calls Lanelet2's router and joins the route's centerlines. Also holds an A\* search with a turning radius check that the node doesn't call yet |
+| [`utils/lanelet_planner.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/lanelet_planner.py) | `LaneletPlanner`. Calls Lanelet2's router, joins the route's centerlines with an S-curve at each lane change, and finds the path's tightest curve. Also holds an A\* search with a turning radius check that the node doesn't call |
 | [`utils/trajectory.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/trajectory.py) | The entry, exit and direct Bezier curves |
 | [`utils/geometry.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/geometry.py) | Cubic Bezier sampling, three-point radius, yaw from a quaternion, thinning. No ROS or Lanelet2 |
-| [`utils/polyline.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/polyline.py) | Projects a point onto a polyline and cuts the polyline there |
+| [`utils/polyline.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/polyline.py) | Projects a point onto a polyline, cuts the polyline there, and finds points by distance along it |
 | [`utils/coord_transform.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/coord_transform.py) | Converts between Lanelet2's projected coordinates and the `map` frame |
 | [`utils/visualizer.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/visualizer.py) | Builds the map, route and start and goal markers for RViz |
 
@@ -52,7 +52,7 @@ The package has no launch file of its own. The system bringup in [[nift_bringup]
 
 [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml) feeds `waypoint_node`. It installs to `share/nift_waypoint/config/`. [The node page](waypoint_node#4-configuration) shows which pipeline stage each parameter acts on.
 
-Shared values come from [[nift_common]]. `ShuttleConfig` gives the shuttle's minimum turning radius, about 7.77 m from the wheelbase (2.082 m) and the maximum steering angle (about 15°). Only the A\* search uses that radius so far. It also gives `base_link_height`, so the RViz markers lie on the road. `site.py` gives the default map origin, `map_origin_lat` and `map_origin_lon`, at the test track where the shuttle drives. The origin must match the one [[shuttle_tf_node]] uses, or the path and the shuttle's pose won't line up. Both read the same file, so they agree unless a launch file overrides one of them.
+Shared values come from [[nift_common]]. `ShuttleConfig` gives the shuttle's minimum turning radius, about 7.77 m from the wheelbase (2.082 m) and the maximum steering angle (about 15°). The node warns when a planned path bends tighter than that, and lane change S-curves aim for it with a 10% margin. It also gives `base_link_height`, so the RViz markers lie on the road. `site.py` gives the default map origin, `map_origin_lat` and `map_origin_lon`, at the test track where the shuttle drives. The origin must match the one [[shuttle_tf_node]] uses, or the path and the shuttle's pose won't line up. Both read the same file, so they agree unless a launch file overrides one of them.
 
 The repository's [`maps/`](https://github.com/Kane-Weng/NiFT-AV-shuttle/tree/main/maps) folder holds one map, `lanelet2_odr2024.osm`, with 507 lanelets. We generated it from the 2024 OpenDRIVE road description of the public digital twin of the test track ([mcity/mcity-digital-twin](https://github.com/mcity/mcity-digital-twin)). It is MIT licensed, and its notice is in [`maps/README.md`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/maps/README.md). `setup.py` installs every `maps/lanelet2*.osm` into `share/nift_waypoint/maps/`. The bringup uses this map by default, on the shuttle and in simulation.
 
@@ -63,7 +63,7 @@ The package depends on Lanelet2 from apt (`ros-humble-lanelet2`), `tf2_ros`, `di
 
 ## 5. Tests
 
-The tests are the standard ROS 2 linters. `test_flake8.py` checks code style and `test_pep257.py` checks docstrings. `test_copyright.py` is skipped, because the source files have no copyright header. There are no unit tests of the planning code yet.
+`test_flake8.py` checks code style and `test_pep257.py` checks docstrings. `test_copyright.py` is skipped, because the source files have no copyright header. `test_waypoint_planning.py` plans on Lanelet2's example map, from the `lanelet2_maps` package. It checks that a lane change gives a smooth path where joining end to start turned back twice, that a route without a lane change gives the same path as before, that a manual start holds against nearby GNSS fixes but not against a far one, and that a path tighter than the shuttle can turn gets the warning.
 
 ```bash
 colcon build --packages-select nift_waypoint

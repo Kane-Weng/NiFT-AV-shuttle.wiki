@@ -25,13 +25,13 @@ The start comes from [[beacon_node]] as a GNSS fix, the heading from the `map �
 | in | `/gnss/fix` (`fix_topic`) | `sensor_msgs/NavSatFix` | 50 Hz from [[beacon_node]] | Start position. Each fix is projected onto the map and snapped to the nearest lanelet |
 | in | TF `map → base_link` | `tf2` | read once per goal | Heading, from [[shuttle_tf_node]] (or [[localization_node]] in its `ekf` mode), in simulation too (see [Where the heading comes from](#35-where-the-heading-comes-from)) |
 | in | `/goal_pose` | `geometry_msgs/PoseStamped` | on demand | Goal, from RViz "2D Goal Pose" or the web dashboard. Only the position is used |
-| in | `/initialpose` | `geometry_msgs/PoseWithCovarianceStamped` | on demand | Manual start, from RViz "2D Pose Estimate". The next GNSS fix replaces it |
+| in | `/initialpose` | `geometry_msgs/PoseWithCovarianceStamped` | on demand | Manual start, from RViz "2D Pose Estimate". It holds while GNSS fixes stay within `manual_start_max_offset_m` of it |
 | in | `/force_offroad` | `std_msgs/Bool` | on demand | `true` makes every later goal use the direct curve |
 | out | `/planned_path` | `nav_msgs/Path` | once per goal | The path for the controller, in `map`. Transient local, depth 1. An empty path means stop |
 | out | `/lanelet_map_markers` | `visualization_msgs/MarkerArray` | every `map_publish_period_s` | Left and right borders of every lanelet, as grey lines. Like all markers, drawn at road level, `base_link_height` below the `map` origin |
 | out | `/navigation_waypoints` | `visualization_msgs/MarkerArray` | once per goal | The route in yellow with blue nodes, the entry curve in orange and the exit curve in purple, before thinning |
 | out | `/start_goal_markers` | `visualization_msgs/MarkerArray` | on every start update | Start as a green sphere and goal as a red sphere |
-| out | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Status `Lanelet2 Router`, hardware ID `nav_stack` |
+| out | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Status `Lanelet2 Router`, hardware ID `nav_stack`. WARN while the last path is tighter than the shuttle can turn |
 
 </details>
 
@@ -50,7 +50,7 @@ Every new goal runs through this pipeline once, in [`_handle_goal`](https://gith
 2. **Offroad?** Lanelet2's `findNearest` snaps the goal to the closest lanelet. If `/force_offroad` is on, or the goal is more than 15 m from that lanelet, the node skips the map and builds one direct Bezier curve from the shuttle to the goal.
 3. **Route.** Otherwise the routing graph finds the shortest chain of lanelets from the start to the goal. If no route exists, the node falls back to the direct curve.
 4. **Join and thin.** The route's centerlines are joined, with a short curve at each end (next section). The node keeps every 5th point plus the last.
-5. **Publish.** The points go out on `/planned_path` in the `map` frame. If fewer than 2 points remain, which only happens when the goal sits on the start, the path is empty.
+5. **Check and publish.** The node warns if the path bends tighter than the shuttle can turn ([Turning radius check](#37-turning-radius-check)). The points go out on `/planned_path` in the `map` frame. If fewer than 2 points remain, which only happens when the goal sits on the start, the path is empty.
 
 ### 3.2 Building the path from three parts
 
@@ -70,6 +70,15 @@ Each curve is a cubic Bezier with 8 steps, and both handles are 0.7 times the di
 <summary>Start and goal on the same lanelet</summary>
 
 When the start and the goal are on the same lanelet, the centerline is cut between both projections ([`trim_polyline_between_points`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/polyline.py)). If the goal then lies behind the start, the node logs a warning and uses the straight segment between the two projections.
+
+</details>
+
+<details>
+<summary>Lane changes get an S-curve across</summary>
+
+Lanelet2's shortest path can step sideways to the lanelet beside the current one (see [[Lanelet2 Routing]]). Joining those two centerlines end to start would send the path back to the start of the neighbouring lanelet. On the example map that gave two hairpins of about 177°. So [`build_path_points_abs`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/lanelet_planner.py) checks each step with the routing graph (`following(lanelet, False)` lists the successors only). Side by side lanelets form a group, several lanes at once included. The path keeps to the first lane up to the middle of the group and continues from the middle of the last one.
+
+A cubic Bezier S-curve joins the two. It leaves the old lane 10 m before that middle and joins the new lane 10 m after it, along the lane at both ends, with handles of a third of the distance and a point every metre. If it bends tighter than the planning radius (7.77 m × 1.10 = 8.55 m), it is tried with 15, 20 and 30 m each way. The route limits the room. The first run can give all of its length, and a run between two lane changes gives half to each. So a lane change close to the start, the goal or another lane change gets a shorter and tighter curve, which the turning radius check then reports. A route without a lane change gives the same path as before.
 
 </details>
 
@@ -94,7 +103,7 @@ The path is not replanned while the shuttle drives. A new path appears only when
 A goal that arrives before any start waits in `GoalPending`, and the first start that snaps to a lanelet triggers the plan. Two inputs can set the start.
 
 - **GNSS fix.** The usual source, on the shuttle and in simulation. Every fix moves the start, at 50 Hz. The fix is the front antenna's position.
-- **`/initialpose`.** A manual start from RViz, until the next GNSS fix replaces it.
+- **`/initialpose`.** A manual start from RViz. It holds while GNSS fixes stay within 5 m of it (`manual_start_max_offset_m`). A farther fix replaces it.
 
 In `Localized`, new fixes keep moving the start but don't trigger a new plan. Only a new goal does.
 
@@ -107,7 +116,8 @@ In `Localized`, new fixes keep moving the start but don't trigger a new plan. On
 
 The heading only matters for the curves that leave the start. The node reads it in one place, [`_refresh_heading_from_tf`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/waypoint_node.py), at the start of every plan. It takes the yaw of the latest `map → base_link` transform, which [[shuttle_tf_node]] builds from the two GNSS antennas. The simulation feeds emulated GNSS through the same node, so GNSS noise and dropouts reach the planner as on the shuttle.
 
-If the transform is missing, the node logs a warning and plans with the last heading it read, or east if it never had one. 
+If the transform is missing, the node logs a warning and plans with the last heading it read, or east if it never had one.
+
 ### 3.6 Coordinates
 
 <picture>
@@ -127,6 +137,19 @@ Lanelet2's projector already returns metres relative to the origin. [`CoordTrans
 
 </details>
 
+### 3.7 Turning radius check
+
+Before publishing, the node measures the path's tightest curve. Below the shuttle's 7.77 m full lock radius it warns, in the log and the diagnostics, and publishes the path anyway.
+
+<details>
+<summary>How it measures, and why it doesn't replan</summary>
+
+[`_check_turn_radius`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/waypoint_node.py) runs on every path it publishes, the direct curve included. It takes the full path before thinning and calls [`LaneletPlanner.tightest_curve`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/lanelet_planner.py), which fits a circle through every three points `curvature_check_point_step` apart (see [[Bezier Path Smoothing]]). Three points in a line that turn straight back count as radius 0. The radius and the limit show in the diagnostics as `Tightest Curve` and `Shuttle Turn Radius`.
+
+The helper class also has an A\* search, `search_alternative_feasible_path`, that rejects routes tighter than the limit. The node doesn't call it. On our map it finds no route at all for five of the nine simulation test routes, because their corners are tighter than the shuttle can turn (route 11 has a 2 m corner). The node would then fall back to the direct curve, which ignores the roads. A warning on the real route is the safer choice.
+
+</details>
+
 ## 4. Configuration
 
 The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml).
@@ -138,10 +161,10 @@ The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane
 
 <sub>Each parameter sits above the pipeline stage it acts on.</sub>
 
-`map_*` stands for `map_file`, `map_origin_lat` and `map_origin_lon`. `map_file` is required and empty by default, so it must be set at launch. The system bringup in [[nift_bringup]] passes a map from the repository's `maps/` folder, by default `lanelet2_odr2024.osm`. The A\* parameters are left out of the diagram, because nothing calls the code that uses them.
+`map_*` stands for `map_file`, `map_origin_lat` and `map_origin_lon`. `map_file` is required and empty by default, so it must be set at launch. The system bringup in [[nift_bringup]] passes a map from the repository's `maps/` folder, by default `lanelet2_odr2024.osm`. The diagram leaves out `manual_start_max_offset_m` and the turning radius and A\* parameters.
 
 <details>
-<summary>All 14 parameters</summary>
+<summary>All 15 parameters</summary>
 
 **Map and inputs**
 
@@ -151,6 +174,7 @@ The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane
 | `map_origin_lat` | `42.3005` | Latitude of the `map` origin. The default is `MAP_ORIGIN_LAT` in [[nift_common]] `site.py`, at the test track. The YAML leaves it out, and the system bringup passes its own launch argument |
 | `map_origin_lon` | `-83.6987` | Longitude of the `map` origin, from `MAP_ORIGIN_LON` the same way |
 | `fix_topic` | `/gnss/fix` | GNSS topic for the start |
+| `manual_start_max_offset_m` | `5.0` | A manual start from `/initialpose` holds while GNSS fixes stay within this distance of it. A fix farther away replaces it |
 
 **Offroad check, curves and thinning**
 
@@ -161,18 +185,18 @@ The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane
 | `path_downsample_stride` | `5` | Keep every Nth point of the joined path, plus the last. Clamped to at least 1, where 1 keeps every point |
 | `map_publish_period_s` | `1.0` | Period of the `/lanelet_map_markers` republish, in seconds |
 
-**A\* search (not called)**
+**Turning radius and the A\* search**
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `planning_min_turn_radius_margin` | `1.10` | Factor on the shuttle's minimum turning radius |
+| `planning_min_turn_radius_margin` | `1.10` | Factor on the shuttle's minimum turning radius. Lane change S-curves aim for the result, and the A\* search would use it |
+| `curvature_check_point_step` | `3` | Index spacing of the three points used to estimate a radius, in the turning radius check and for the S-curves |
 | `relaxed_turn_radius_margin` | `0.85` | A looser factor. Read, but used nowhere |
-| `curvature_check_point_step` | `3` | Index spacing of the three points used to estimate a radius |
-| `max_candidate_routes` | `40` | Complete routes to test before giving up |
-| `max_search_expansions` | `3000` | Search steps before giving up |
-| `allow_lane_changes_in_search` | `false` | Whether the search may step to a side lane |
+| `max_candidate_routes` | `40` | A\* search only (not called). Complete routes to test before giving up |
+| `max_search_expansions` | `3000` | A\* search only (not called). Search steps before giving up |
+| `allow_lane_changes_in_search` | `false` | A\* search only (not called). Whether the search may step to a side lane |
 
-The shuttle's minimum turning radius comes from `ShuttleConfig.min_turn_radius` in [[nift_common]], computed from the wheelbase (2.082 m) and the maximum steering angle (about 15°) as $`R_{min} = L / \tan\delta_{max} \approx 7.77`$ m. The node multiplies it by `planning_min_turn_radius_margin` to get 8.55 m. Only the A\* search uses that number. The node refuses to start if the steering angle is close to zero, since the radius would then be infinite.
+The shuttle's minimum turning radius comes from `ShuttleConfig.min_turn_radius` in [[nift_common]], computed from the wheelbase (2.082 m) and the maximum steering angle (about 15°) as $`R_{min} = L / \tan\delta_{max} \approx 7.77`$ m. The turning radius check compares the path with this radius. The node multiplies it by `planning_min_turn_radius_margin` to get 8.55 m, which the lane change S-curves aim for. The node refuses to start if the steering angle is close to zero, since the radius would then be infinite.
 
 </details>
 
@@ -181,7 +205,7 @@ The shuttle's minimum turning radius comes from `ShuttleConfig.min_turn_radius` 
 The node exits at startup if the map can't be read. After that it never stops on bad input. When the GNSS fix stops it keeps the last start, since it has no staleness check. When no route exists it falls back to the direct curve without a log line.
 
 <details>
-<summary>All 10 failure cases</summary>
+<summary>All 12 failure cases</summary>
 
 | Situation | What the node does | What you see |
 |---|---|---|
@@ -194,6 +218,8 @@ The node exits at startup if the map can't be read. After that it never stops on
 | Goal far off the map, or `/force_offroad` on | Publishes the direct Bezier curve | A single orange curve in RViz |
 | Router finds no route | Publishes the direct Bezier curve | Same as above, with no log line |
 | Goal behind the start on the same lanelet | Uses the straight segment between the two projections | Warning "Goal projects behind start on the same lanelet" |
+| Path tighter than the shuttle can turn | Publishes it anyway | Warning "Planned path has a curve of ... m radius near map (x, y)", diagnostics `WARN` |
+| GNSS fix more than `manual_start_max_offset_m` from a manual start | The fix becomes the start again | Warning "GNSS fix is ... m from the manual start" |
 | Goal on the start | Publishes an empty path | The controller stops |
 
 </details>
@@ -201,23 +227,18 @@ The node exits at startup if the map can't be read. After that it never stops on
 > [!TIP]
 > A path that ignores the roads usually means the offroad fallback fired. Check `Force Offroad Enabled` in the diagnostics, then check whether the goal is more than 15 m from a lane.
 
-The diagnostics status `Lanelet2 Router` also reports `Map File`, `GNSS Fix Count` and `Force Offroad Enabled` ([`_diagnostics_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/waypoint_node.py)). `OK` means a map is loaded and the start is on a lanelet.
+The diagnostics status `Lanelet2 Router` also reports `Map File`, `GNSS Fix Count`, `Force Offroad Enabled`, `Start Source` and the tightest curve ([`_diagnostics_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/waypoint_node.py)). `OK` means a map is loaded, the start is on a lanelet, and the last path is within the turning radius.
 
 ### 5.1 Known limitations
 
 > [!WARNING]
-> **A lane change in the route makes the path turn back on itself.** Lanelet2's shortest path can step sideways into a neighbouring lane. The node joins every centerline end to start, so it jumps from the end of one lane back to the start of the lane beside it. On the example map this gave two hairpins of 166° near the start.
-
-<p align="center"><img src="images/lanelet2-lane-change-hairpin.svg" alt="A route with a lane change joined end to start turns back on itself twice" width="700"></p>
-
-> [!WARNING]
-> **Nothing checks the turning radius.** [`LaneletPlanner.search_alternative_feasible_path`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/nift_waypoint/utils/lanelet_planner.py) is an A\* search that rejects routes tighter than the shuttle can turn, but the node never calls it. The Bezier curves can be much tighter than the 7.8 m minimum radius (see [[Bezier Path Smoothing]]).
+> **The turning radius is only checked.** A tighter path is still published with a warning, and the shuttle then drives a wider line or stalls. Bezier curves and some map corners are that tight (see [[Bezier Path Smoothing]]).
 
 > [!NOTE]
 > **The start is the front antenna, not the shuttle's centre.** `/gnss/fix` is the front antenna's position, about 1 m ahead of `base_link`, so the entry curve starts slightly ahead of the shuttle.
 
 > [!NOTE]
-> **A manual start doesn't stick.** The flag that would protect `/initialpose` from GNSS updates is never set, so the next fix moves the start back.
+> **Lane changes cross mid-lanelet**, whatever the markings say. Near the start, the goal or another lane change the S-curve gets tighter.
 
 > [!NOTE]
 > **Poses carry no orientation.** Every pose in `/planned_path` has the identity orientation, so a consumer works out the direction of travel from consecutive points. The goal's orientation is ignored too.
@@ -268,7 +289,7 @@ To start from the shipped defaults, add `--params-file $(ros2 pkg prefix nift_wa
 
 </details>
 
-The package tests are the standard ROS 2 linters (flake8 and pep257). There are no unit tests of the planning code yet. See [[nift_waypoint]] for how to run them.
+Besides the ROS 2 linters, `test_waypoint_planning.py` plans on the example map (a lane change, this route, the manual start, the turning radius warning). See [[nift_waypoint]] for how to run them.
 
 ## 7. Background
 

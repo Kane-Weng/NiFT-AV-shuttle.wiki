@@ -115,7 +115,7 @@ ros2 launch nift_bringup system.launch.py profile:=shuttle
 The real vehicle needs two things the simulator provides by itself. `can0` must be up at 500 kbit/s (see [[SocketCAN]] and [[Kvaser CAN Adapter]]). And `nift_sensor/.env` must hold the GNSS server's address, key and beacon IDs, copied from `.env_example`. The preflight checks test both and stop the launch with the fix when one is missing. The map is the same `lanelet2_odr2024.osm` as in simulation.
 
 > [!CAUTION]
-> On the shuttle, Start Navigation moves a real vehicle. Keep a safety driver at the physical emergency stop. The E-STOP buttons in RViz and on the dashboard are software stops.
+> On the shuttle, Start Navigation moves a real vehicle. Keep a safety driver at the physical emergency stop. The E-STOP buttons in RViz and on the dashboard latch the drive-by-wire E-stop over CAN, but they are still software.
 
 ## 9. Try one piece at a time
 

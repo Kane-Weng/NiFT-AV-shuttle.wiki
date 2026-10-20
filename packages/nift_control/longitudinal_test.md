@@ -100,7 +100,7 @@ The sessions ran in October 2026 on a garage pad about 40 m long, with one perso
 
 - **The pedal sets a speed, with droop.** Every step levelled off after 5 to 6 s, at roughly $`v \approx 0.37 + 0.006 \times \text{pedal}`$ m/s uphill, and 13 to 15% higher downhill. Full pedal gives about 2 m/s.
 - **Pedal 0 already creeps** forward at about 0.35 m/s once the brake is off. From standstill, the drive engages about 1.7 to 1.8 s after any command.
-- **Braking is weak and saturates.** About 0.5 to 0.6 m/s² at most, and no stronger above a brake count of about 40. While moving, the speed reacts 0.5 to 0.7 s after a pedal or brake change.
+- **Braking is weak and saturates.** About 0.5 to 0.6 m/s² at most, and no stronger above a brake count of about 40. While moving, the speed reacts 0.5 to 0.7 s after a pedal or brake change. The [[Safety Filters]] plan every stop with the weak end of both, 0.5 m/s² after 0.7 s.
 - **The speed was in knots.** The speed-scale check read about 2.0, which led to a fix in [[beacon_node]]. After it, the check read 0.99 to 1.10.
 - **ADRC with the default gains tracks without a slow swing.** A 1.0 m/s step reached 90% in about 4 s, peaked at 1.07 and held within 0.05 m/s. ADRC's own stop brakes lightly and is slow: 3.2 m from 1.0 m/s, 5.2 to 5.4 m from 1.5 m/s.
 - An offline model, the real ADRC code on a first-order speed-command plant with a 1.7 s engagement delay, predicted those ADRC passes to within about 0.5 s and 0.5 m.

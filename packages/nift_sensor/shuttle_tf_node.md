@@ -4,13 +4,13 @@
 
 ## 1. Functionality
 
-The planner draws its route on a flat map in metres, and the controller needs to know where the shuttle is on that map. GNSS gives something else, the latitude and longitude of an antenna on the roof, plus a compass heading. `shuttle_tf_node` bridges the two. On every fix it projects the antenna's position onto the map, moves it back from the antenna to the shuttle's reference point, and publishes the result as the `map → base_link` transform. Every other node then asks TF2 where the shuttle is.
+The planner draws its route on a flat map in metres, and the controller needs to know where the shuttle is on that map. GNSS gives something else, the latitude and longitude of an antenna on the roof, plus a compass heading. `shuttle_tf_node` bridges the two. For every fix it projects the antenna's position onto the map, moves it back from the antenna to the shuttle's reference point, and publishes the result as the `map → base_link` transform. Every other node then asks TF2 where the shuttle is.
 
 The package has a second way to produce the same transform. [[localization_node]] runs a filter that predicts the pose to now and carries it across short GNSS gaps. Only one of the two may publish `map → base_link`, so the system launch in [[nift_bringup]] picks a mode.
 
 | Mode | Publishes `map → base_link` | Also runs | `trajectory_controller` follows |
 |---|---|---|---|
-| `direct` (default) | `shuttle_tf_node`, one transform per fix | nothing | the GNSS topics |
+| `direct` (default) | `shuttle_tf_node`, one transform per GNSS sample | nothing | the GNSS topics |
 | `ekf` | `localization_node`, predicted to now at 50 Hz | nothing, this node is off | the filter's status |
 | `shadow` | `shuttle_tf_node` as in `direct` | `localization_node` publishes only `/localization/odom` and its status | the GNSS topics |
 
@@ -36,9 +36,9 @@ Frames, TF2, UTM and the heading conventions are explained in [[Coordinate Frame
 
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
-| in | `/gnss/fix` | `sensor_msgs/NavSatFix` | 50 Hz | Front antenna position. Each fix triggers one transform |
-| in | `/gnss/heading_deg` | `std_msgs/Float64` | 50 Hz | Compass heading, 0° = true north, clockwise. The latest value is kept |
-| out | `/tf` `map → base_link` | `geometry_msgs/TransformStamped` | one per fix | The shuttle's pose on the map, with the fix's timestamp |
+| in | `/gnss/fix` | `sensor_msgs/NavSatFix` | 50 Hz | Front antenna position. Held until the heading of the same sample arrives |
+| in | `/gnss/heading_deg` | `std_msgs/Float64` | 50 Hz | Compass heading, 0° = true north, clockwise. Sends the transform for the fix held before it |
+| out | `/tf` `map → base_link` | `geometry_msgs/TransformStamped` | one per sample | The shuttle's pose on the map, with the fix's timestamp |
 | out | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Health under the name `TF Bridge` |
 
 </details>
@@ -68,13 +68,13 @@ The shuttle has no wheel odometry, on the vehicle or in CARLA, so the tree has n
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-fix-dark.svg">
-  <img alt="Each fix is projected, moved back to base_link with the latest yaw, and published" src="images/diagrams/shuttle_tf_node-fix-light.svg">
+  <img alt="Each fix waits for the heading of its own sample, then is projected, moved back to base_link and published" src="images/diagrams/shuttle_tf_node-fix-light.svg">
 </picture>
 
-The node keeps the latest heading (`heading_callback`), and on every fix it runs four steps (`gps_fix_callback`).
+The node holds each fix (`gps_fix_callback`) until its sample's heading arrives (`heading_callback`), then runs four steps (`_publish_tf`).
 
 1. **Project.** Lanelet2's `UtmProjector` converts the fix's latitude and longitude into UTM metres. The node subtracts the UTM position of the map origin, which it computes once at startup. The result is the front antenna's position $`(x_a, y_a)`$ in `map`.
-2. **Convert the heading.** The compass heading $`h`$ is measured from true north, clockwise. The map's yaw is measured from its x axis, counter-clockwise. The node turns one into the other with $`\psi = \psi_N - h`$, where $`\psi_N`$ is the map yaw of true north at the origin. This happens in the heading callback, so step 3 uses the newest heading.
+2. **Convert the heading.** The compass heading $`h`$ is measured from true north, clockwise. The map's yaw is measured from its x axis, counter-clockwise. The node turns one into the other with $`\psi = \psi_N - h`$, where $`\psi_N`$ is the map yaw of true north at the origin. So step 3 uses the heading of the fix's own sample.
 3. **Move back to `base_link`.** The fix is the antenna's position, not `base_link`'s. The node subtracts the antenna's offset $`(o_x, o_y)`$, measured in the vehicle frame and rotated into the map by the yaw.
 4. **Publish** the `map → base_link` transform, with translation $`(x_b, y_b, 0)`$, a yaw-only quaternion, and the fix's timestamp.
 
@@ -88,6 +88,16 @@ $`\displaystyle \begin{bmatrix} x_b \\ y_b \end{bmatrix} = \begin{bmatrix} x_a \
 </picture>
 
 The front antenna sits about 1.04 m ahead of `base_link` on the centre line, so $`o_x`$ is about 1.04 m and $`o_y`$ is 0. Skipping this step would put the shuttle's reference point a metre ahead of where it really is, in whichever direction the shuttle faces.
+
+> [!IMPORTANT]
+> **Each fix with its own heading.** [[beacon_node]] sends each sample's fix, then its heading, so the node waits for the heading after each fix.
+
+<details>
+<summary><b>Why the node waits for the heading</b></summary>
+
+The two messages have no common key, so the order is all the node has. A fix whose heading is lost is skipped. Until October 2026 it sent the transform on the fix, with the heading it already had, which was the previous sample's. In a turn that put the yaw about one sample behind, and after a GNSS gap the first transform used the heading from before the gap. The very first transform faced east, because no heading had come yet. Reruns of the reference routes on ROS show the change. Before it, about 80 % of the transforms in turns carried the previous tick's yaw. After it, 1 in 5,660 did.
+
+</details>
 
 > [!NOTE]
 > **Why $`\psi_N`$ and not 90°.** UTM grid north and true north differ by the grid convergence, about 1.8° at Mcity, so true north points at map yaw 88.18° there. The node measures $`\psi_N`$ once at startup by projecting a point 0.001° north of the origin. With the plain $`90^\circ - h`$, the yaw was 1.8° off, and Pure Pursuit turned that into a steady offset of about 0.13 m to the right. See [[Coordinate Frames and TF2]].
@@ -117,16 +127,23 @@ The map origin acts on the projection in step 1. The antenna offset acts on step
 </details>
 
 > [!WARNING]
-> **The antenna lever arm is not measured yet.** The 1.041 m in `vehicle.yaml` is what the URDF, both simulations, this node and [[localization_node]] all use. Driving data suggest the real value lies between 1.2 and 1.6 m. A wrong value shifts the pose along the heading by the error. Once it is measured, change it in `vehicle.yaml` only.
+> **The antenna lever arm is not measured yet.** The 1.041 m in `vehicle.yaml` is what the URDF, both simulations, this node and [[localization_node]] all use. Driving data suggest the real value lies between 1.2 and 1.6 m. A wrong value shifts the pose along the heading by the error. Change it in `vehicle.yaml` only.
+
+<details>
+<summary><b>What to measure</b></summary>
+
+Measure along the centre line, level with the ground, from the front axle (the line through the front wheel centres) to the centre of the front antenna, and from the rear axle to the centre of the rear antenna. `base_link` sits mid-wheelbase, 1.041 m from each axle. So `gnss_front_x` is 1.041 m plus the front antenna's distance ahead of the front axle, and `gnss_rear_x` is −1.041 m minus the rear antenna's distance behind the rear axle. Note any sideways offset from the centre line too.
+
+</details>
 
 ## 5. Failure modes and health
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-health-dark.svg">
-  <img alt="Diagnostics states of TF Bridge: waiting, OK and stale" src="images/diagrams/shuttle_tf_node-health-light.svg">
+  <img alt="Diagnostics states of TF Bridge: waiting for a fix, then for a heading, OK and stale" src="images/diagrams/shuttle_tf_node-health-light.svg">
 </picture>
 
-The node reports its health through ROS diagnostics under the name `TF Bridge`, with hardware ID `tf_broadcaster`. It warns with `Waiting for initial /gnss/fix` until the first fix arrives. Then it reports OK with `Publishing map → base_link`. It reports the error `GNSS STALE` when no fix has arrived for more than 2 seconds. Because [[beacon_node]] goes silent instead of repeating old positions, a GNSS outage shows up here too.
+The node reports its health through ROS diagnostics under the name `TF Bridge`, with hardware ID `tf_broadcaster`. It warns with `Waiting for initial /gnss/fix` until the first fix arrives, then for the first heading. Then it reports OK with `Publishing map → base_link`. It reports the error `GNSS STALE` when no fix has arrived for more than 2 seconds. Because [[beacon_node]] goes silent instead of repeating old positions, a GNSS outage shows up here too.
 
 <details>
 <summary>Failure cases</summary>
@@ -135,7 +152,7 @@ The node reports its health through ROS diagnostics under the name `TF Bridge`, 
 |---|---|---|
 | No fixes yet | Publishes nothing | Diagnostics WARN. Lookups of `map → base_link` fail |
 | Fixes stop | Stops publishing | Diagnostics ERROR after 2 s. TF keeps the last transform |
-| Fix before the first heading | Uses yaw 0 (facing east) | The very first transform faces east, with the offset in the wrong direction. `beacon_node` publishes the fix just before the heading, so this happens once |
+| Fix without a heading after it (start, lost message) | Sends nothing for that fix. The next fix replaces it | Diagnostics WARN until the first heading. Otherwise one sample later |
 | Wrong `gnss.offset_x` | Moves the pose by the error, along the heading | The shuttle appears shifted forward or back on the map |
 | Different map origin than `waypoint_node` | Nothing detects it | Route and pose don't line up |
 | Started next to `localization_node` in `ekf` mode | Both publish `map → base_link` | The pose jumps between two parents. The launch prevents this |
@@ -159,7 +176,7 @@ ros2 run tf2_tools view_frames               # draws the tree into frames.pdf
 
 In RViz, set the fixed frame to `map` and add the TF display. The `base_link` axes should sit between the axles, with x pointing the way the shuttle faces.
 
-`test_shuttle_tf_heading.py` closes the loop with [[beacon_node]]. It places the shuttle at a map pose, turns its two antennas into latitude and longitude with the node's own projector, computes the heading with `beacon_node`'s formula, and checks that the node gives the same pose back. It also checks that true north lies about 1.8° east of map north at the origin.
+`test_shuttle_tf_heading.py` closes the loop with [[beacon_node]]. It places the shuttle at a map pose, turns its two antennas into latitude and longitude with the node's own projector, computes the heading with `beacon_node`'s formula, and checks that the node gives the same pose back. It also checks true north at the origin and that each transform carries its own sample's heading, also when a message is lost or late.
 
 ## 7. Background
 

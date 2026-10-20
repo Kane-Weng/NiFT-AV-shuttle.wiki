@@ -75,7 +75,7 @@ const ros = new ROSLIB.Ros({ url: 'ws://localhost:9090' })
 const fix = new ROSLIB.Topic({ ros, name: '/gnss/fix', messageType: 'sensor_msgs/NavSatFix' })
 fix.subscribe(msg => console.log(msg.latitude, msg.longitude))
 
-const stop = new ROSLIB.Service({ ros, name: '/trigger_estop', serviceType: 'std_srvs/Trigger' })
+const stop = new ROSLIB.Service({ ros, name: '/safe_stop', serviceType: 'std_srvs/Trigger' })
 stop.callService(new ROSLIB.ServiceRequest({}), res => console.log(res.success, res.message))
 ```
 
@@ -98,7 +98,9 @@ rosbridge for ROS 2 has no login. Anyone who can open the port can read every to
 
 ## 2. In our stack
 
-[[nift_web]] starts `rosbridge_websocket` with `web.launch.py`, on port 9090 and all interfaces by default. Our React dashboard uses roslibjs through four small hooks (`useRos`, `useRosTopic`, `useRosPublisher`, `useRosService`), so components never call roslibjs directly. The app reconnects every 3 seconds after a `close`.
+[[nift_web]] starts `rosbridge_websocket` with `web.launch.py`, on port 9090 and all interfaces by default. Our React dashboard uses roslibjs through a few small hooks (`useRos`, `useRosTopic`, `useRosPublisher`, `useRosService`, `useObstacles`), so components never call roslibjs directly. The app reconnects every 3 seconds after a `close`.
+
+Every service call waits for its `service_response`. A reply with `result` false, or no reply within 5 seconds, counts as a failed call, and the dashboard shows the reply either way. `/obstacles` is never throttled, because one LiDAR frame arrives as several messages and a `throttle_rate` would drop some of them.
 
 We made three choices. The launch file raises `max_message_size` to 10 MB, because the Lanelet2 map arrives as one large `MarkerArray`. The dashboard subscribes without compression, since every other message it reads is small. And we keep the bridge on the shuttle's private network without allow lists for now, because the dashboard needs both the controller's services and `/teleop_cmd_vel`.
 

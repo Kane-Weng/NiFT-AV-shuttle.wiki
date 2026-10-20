@@ -72,7 +72,7 @@ Commands from the page are applied between ticks and logged with their tick numb
 | Planning on the map | bit-for-bit the same routes as real Lanelet2 |
 | GNSS chain and watchdogs | the real chain, from the sim's GNSS model through [[beacon_node]] to the controller |
 | Vehicle motion | the kinematic bicycle and shuttle plant of [[kinematic_sim_node]], not CARLA physics |
-| Message timing | ROS's order within each tick, but always the same. No DDS jitter, and nothing is dropped. Repeated ROS runs spread by about 3 cm, playground runs not at all |
+| Message timing | ROS's order within each tick, but always the same. No DDS jitter, and nothing is dropped. Repeated ROS runs spread by 1 to 6 cm, playground runs not at all |
 | LiDAR | none. Obstacles come from the page, in the format `lidar_node` publishes |
 | Parameters | one override. RViz map markers are published hourly instead of every second, for speed |
 
@@ -83,7 +83,7 @@ Commands from the page are applied between ticks and logged with their tick numb
 | Case | Playground against ROS |
 |---|---|
 | Route 02, 105 s of driving | 0.0 mm apart |
-| Routes 01 to 05 and 11, both modes | within about 3 cm, the spread between repeated ROS runs |
+| Routes 01 to 05 and 11, both modes | shape within 5 cm and position within 10 cm, a few times the spread between repeated ROS runs |
 | GNSS outage and dead zone | within 1 mm. SAFE_STOP within 2 ms |
 | EKF with the realistic GNSS feed, route 04 | SAFE_STOP at 30.05 s, the same as ROS |
 
@@ -115,7 +115,7 @@ In the last row the feed model draws a 2 s outage, longer than the filter bridge
 
 ## 5. Using it
 
-A visitor can set a goal and use Start, Stop, E-STOP and Resume as in our RViz panel, or drive by hand. The playground adds pause, step and speed, draggable obstacles, GNSS fault presets, the localization mode and feed model, and a link that replays the run exactly.
+A visitor can set a goal and use Start, Stop, E-STOP and Resume as in our RViz panel, or drive by hand. Stop is a SAFE_STOP that Resume clears. E-STOP latches like on the shuttle, so only Reset recovers. The playground adds pause, step and speed, draggable obstacles, GNSS fault presets, the localization mode and feed model, and a link that replays the run exactly.
 
 The first visit downloads about 9 MB, which the browser then caches, and the stack boots in a few seconds. A tab uses a few hundred MB of memory, most of it the fixed cost of Pyodide.
 

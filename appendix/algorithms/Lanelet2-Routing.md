@@ -129,6 +129,8 @@ Lanelet2 wraps the result in two objects. A **Route** holds all lanelets that ca
 > [!WARNING]
 > A LaneletPath can contain lane changes. Two lanelets that follow each other in the list are then side by side, not end to end. Code that joins their centerlines end to start draws a line back to the start of the next lane. Either check the relation between neighbours, or plan the lane change as its own manoeuvre.
 
+<p align="center"><img src="images/lanelet2-lane-change-hairpin.svg" alt="A route with a lane change joined end to start turns back on itself twice" width="700"></p>
+
 A third type, the **LaneletSequence**, is a run of lanelets joined end to end only, like one lane. It ends where a lane change would be needed.
 
 </details>
@@ -161,8 +163,8 @@ To respect a turning radius, the search builds the path of each complete candida
 - It builds one routing graph at startup, with German traffic rules for a vehicle (`Locations.Germany`, `Participants.Vehicle`) and the default costs.
 - It snaps the start and the goal to the single nearest lanelet with `findNearest`, without a heading check.
 - It routes with `getRoute(start, goal, 0)`, so the distance cost, and takes `shortestPath()`.
-- It joins the centerlines of the path end to start. This turns back on itself when the path contains a lane change, which is listed as a known limitation on the node page.
-- Its helper class also has an A\* search with a turning radius check, but the node doesn't call it yet.
+- It joins the centerlines of successive lanelets end to start. It checks each step with `following(lanelet, False)`, which lists successors only. At a lane change it keeps to the old lane up to the middle of the side by side lanelets and moves across on an S-curve.
+- Its helper class also has an A\* search with a turning radius check, but the node doesn't call it. On our map that search finds no route for five of the nine simulation test routes, because their corners are tighter than the shuttle can turn. The node only measures the finished path and warns about such a corner.
 
 ## 3. References
 

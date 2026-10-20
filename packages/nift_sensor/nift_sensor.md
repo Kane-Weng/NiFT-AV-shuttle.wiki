@@ -69,12 +69,12 @@ The package has unit tests for the GNSS feed checks, the localization filter and
 
 | Test | Checks |
 |---|---|
-| `test_gnss_hygiene.py` | [[beacon_node]]'s feed checks on synthetic feeds shaped like the shuttle bags: turns, reversing, older epochs, stuck feeds, out-of-order stamps, swaps, jumps, RTK float scatter, re-anchoring, clock steps |
+| `test_gnss_hygiene.py` | [[beacon_node]]'s feed checks on synthetic feeds shaped like the shuttle bags: turns, reversing, older epochs, stuck feeds, out-of-order stamps, swaps, jumps, RTK float scatter, re-anchoring, clock steps, the antenna distance learned while driving, `filter.bridge_s` against `reset_s` |
 | `test_localization_filter.py` | The filter on synthetic drives: lag, gaps and bridging, backlogs, swaps, offsets, lever arm errors, braking, restarts |
 | `test_localization_node.py` | [[localization_node]] wired to the raw feed, the speed, our CAN commands and the controller's telemetry |
 | `test_octane_client.py` | `normalize()` on both payload formats, knots to m/s |
 | `test_octane_logger.py` | [[octane_logger]]'s Wi-Fi parsing and per-antenna tracker |
-| `test_shuttle_tf_heading.py` | A pose through `beacon_node`'s heading and [[shuttle_tf_node]] comes back unchanged, grid convergence included |
+| `test_shuttle_tf_heading.py` | A pose through `beacon_node`'s heading and [[shuttle_tf_node]] comes back unchanged, grid convergence included. Each fix is paired with its own sample's heading, also when a message is lost or late |
 | `test_flake8.py` | Code style |
 | `test_pep257.py` | Docstring style |
 | `test_copyright.py` | License header. Skipped until the source files carry one |

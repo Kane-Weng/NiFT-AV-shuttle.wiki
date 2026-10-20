@@ -120,7 +120,7 @@ With the defaults, $`K_p = 4`$ 1/s, the observer pole is at $`-10`$ rad/s, and $
 </details>
 
 > [!NOTE]
-> **$`K_p`$ is twice the textbook value.** For a first-order loop, Herbst's discrete ADRC takes $`K_p = -s_{CL} = \omega_{cl}`$. Our code takes $`K_p = -2 s_{CL}`$. So the nominal closed loop is twice as fast as `w_cl` suggests (settling in about $`2/\omega_{cl}`$, not the $`4/\omega_{cl}`$ the code comment says), and the observer is only $`k_{eso}/2 = 2.5`$ times faster than the loop. The gains were tuned on the shuttle with this code, so the behaviour is what we measured. Read `w_cl` as half the real loop bandwidth.
+> **$`K_p`$ is twice the textbook value.** For a first-order loop, Herbst's discrete ADRC takes $`K_p = -s_{CL} = \omega_{cl}`$. Our code takes $`K_p = -2 s_{CL}`$. So the nominal closed loop is twice as fast as `w_cl` suggests (settling in about $`2/\omega_{cl}`$, not $`4/\omega_{cl}`$), and the observer is only $`k_{eso}/2 = 2.5`$ times faster than the loop. The gains were tuned on the shuttle with this code, so the behaviour is what we measured, and the factor stays. The code comments and `adrc_params.yaml` say so. Read `w_cl` as half the real loop bandwidth.
 
 The shuttle's own limits shape what the controller can do. From the field tests on [[longitudinal_test]]: the drive engages about 1.7 to 1.8 s after a start from standstill, the speed reacts 0.5 to 0.7 s after a pedal or brake change while moving, and the brake gives at most about 0.6 m/s². With the default gains, a 1.0 m/s step reached 90% of the target in about 4 s and then held within 0.05 m/s. Most of those 4 s are the engagement delay.
 
