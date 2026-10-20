@@ -4,14 +4,12 @@
 
 To travel anywhere, a traveller first has to know where they are. The same holds for an autonomous vehicle. It needs its global position, its heading and its speed, both to plan a route toward a goal and to follow it. Satellite navigation gives the position. RTK corrections make it precise enough for a lane. A second antenna gives the heading.
 
-```mermaid
-flowchart LR
-    sat["GNSS satellites"] --> rx["Receiver<br/>a few metres"]
-    base["RTK base station"] -->|corrections| rx
-    rx --> fix["Position<br/>1 to 2 cm"]
-    two["Second antenna"] --> head["Heading<br/>even when standing still"]
-    fix --> head
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/gnss_rtk-overview-dark.svg">
+  <img alt="Satellites give a position, RTK corrections make it precise, a second antenna adds heading" src="images/diagrams/gnss_rtk-overview-light.svg">
+</picture>
+
+A receiver on its own is accurate to a few metres. With RTK corrections the position is accurate to 1 to 2 cm. The heading from two antennas works even while the vehicle stands still.
 
 ## Concepts
 
@@ -28,14 +26,10 @@ $$
 
 Here $\mathbf{s}_i$ is the position of satellite $i$, $\mathbf{r}$ is the receiver's position and $c$ is the speed of light. There are four unknowns, the three coordinates of $\mathbf{r}$ and the clock error $\delta t$. So the receiver needs at least four satellites to solve for its position.
 
-```mermaid
-flowchart LR
-    s1["Satellite 1"] -->|"ρ₁"| r["Receiver<br/>unknowns x, y, z, δt"]
-    s2["Satellite 2"] -->|"ρ₂"| r
-    s3["Satellite 3"] -->|"ρ₃"| r
-    s4["Satellite 4"] -->|"ρ₄"| r
-    r --> sol["4 equations<br/>4 unknowns"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/gnss_rtk-pseudorange-dark.svg">
+  <img alt="Four pseudoranges give four equations for x, y, z and the clock error" src="images/diagrams/gnss_rtk-pseudorange-light.svg">
+</picture>
 
 The satellites' own position and clock errors are very small. Still, together with signal delays in the atmosphere and reflections off buildings, these small errors add up to significant deviations in the computed position ([Basic GNSS concepts](https://novatel.com/an-introduction-to-gnss/basic-concepts)). A standalone receiver is typically accurate to a few metres. That is fine for a phone map, but not for keeping a vehicle inside its lane.
 
@@ -46,13 +40,10 @@ The satellites' own position and clock errors are very small. Still, together wi
 
 Real-Time Kinematic (RTK) positioning uses carrier-based ranging to reduce and remove the GNSS errors that a base station and a rover have in common. The base station sits still at a precisely surveyed position. The rover is the receiver that moves, for example a GNSS beacon on a vehicle.
 
-```mermaid
-flowchart LR
-    sat["GNSS satellites"] -->|signals| base["Base station<br/>(known position)"]
-    sat -->|signals| rover["Rover<br/>(receiver on the vehicle)"]
-    base -->|corrections in real time| rover
-    rover --> pos["Position to<br/>about 1 to 2 cm"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/gnss_rtk-corrections-dark.svg">
+  <img alt="The base station sends corrections so the rover can cancel the shared errors" src="images/diagrams/gnss_rtk-corrections-light.svg">
+</picture>
 
 GNSS satellites transmit a radio frequency sine wave called the **carrier**. For GPS L1, one cycle of the carrier is about 19 cm long. A normal receiver measures its range from a code that is modulated onto the carrier, which is good to about a metre. RTK instead measures the range by counting the carrier cycles between the satellite and the receiver, which is far more precise. The fraction of the last cycle is easy to measure. The whole number of cycles, called the integer ambiguity, is not.
 
@@ -60,18 +51,12 @@ The base station sees almost the same satellite orbit, clock and atmosphere erro
 
 The result depends on whether the ambiguities are solved.
 
-```mermaid
-stateDiagram-v2
-    state "Single (no corrections)<br/>a few metres" as Single
-    state "Float<br/>decimetres" as Float
-    state "Fixed<br/>1 to 2 cm" as Fixed
-    [*] --> Single
-    Single --> Float: corrections arrive
-    Float --> Fixed: ambiguities resolved
-    Fixed --> Float: satellites lost (trees, buildings)
-    Float --> Single: corrections lost
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/gnss_rtk-states-dark.svg">
+  <img alt="RTK solution states: single, float and fixed" src="images/diagrams/gnss_rtk-states-light.svg">
+</picture>
 
+- **Single solution.** No corrections reach the receiver. The position is accurate to a few metres.
 - **Fixed solution.** Every ambiguity is resolved to a whole number. The position is accurate to about 1 to 2 cm.
 - **Float solution.** The ambiguities are only estimated as real numbers. The position is accurate to decimetres. A receiver is usually in float right after it starts, or after it loses sight of satellites, for example under trees or next to tall buildings.
 
@@ -83,12 +68,6 @@ The corrections reach the rover over a radio link or over the internet. Accuracy
 <summary><b>Heading from two antennas</b></summary>
 
 One antenna tells where the vehicle is, but not which way it faces. Two antennas on the vehicle's centre line solve that. The vector from the rear antenna to the front antenna points where the vehicle faces.
-
-```mermaid
-flowchart LR
-    rear(("Rear<br/>antenna")) -->|"baseline L<br/>Δx east, Δy north"| front(("Front<br/>antenna"))
-    front --> psi["ψ = atan2(Δx, Δy)<br/>0° north, clockwise"]
-```
 
 Over the short distance between the antennas, the Earth is flat enough to treat latitude and longitude differences as distances on a plane. With $\varphi$ for latitude, $\lambda$ for longitude (both in radians), $\bar\varphi$ for the mean latitude of the two antennas and $R = 6371$ km for the Earth's radius, the offset from rear to front is
 
@@ -143,28 +122,20 @@ Octane is Mcity's data server for its test facility. Among other things, it stre
 
 socket.io is a library and protocol for real-time messaging between a client and a server. It normally runs on top of a WebSocket. A WebSocket starts as an ordinary HTTP request, then upgrades the connection into a two-way channel where either side can send a message at any time.
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant S as Server
-    C->>S: TCP connect
-    C->>S: HTTP GET asking to upgrade to websocket
-    S-->>C: 101 Switching Protocols
-    Note over C,S: one open two-way channel
-    S-->>C: message
-    C->>S: message
-    S-->>C: message
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/gnss_rtk-websocket-dark.svg">
+  <img alt="A WebSocket starts as an HTTP request and upgrades to a two-way channel" src="images/diagrams/gnss_rtk-websocket-light.svg">
+</picture>
 
-socket.io adds several features on top. The layers stack like this.
+socket.io adds several features on top. The layers stack like this, from the top down.
 
-```mermaid
-flowchart TD
-    app["Application events<br/>beacon_update, auth, join"] --> sio["socket.io<br/>events, namespaces, reconnection"]
-    sio --> eio["Engine.IO<br/>transport, heartbeats, fallback"]
-    eio --> ws["WebSocket (RFC 6455)<br/>or HTTP long-polling"]
-    ws --> tcp["TCP / IP"]
-```
+| Layer | Adds |
+|---|---|
+| Application events | Octane's own events, such as `beacon_update`, `auth` and `join` |
+| socket.io | Events, namespaces and reconnection |
+| Engine.IO | The choice of transport, heartbeats and the fallback |
+| WebSocket ([RFC 6455](https://datatracker.ietf.org/doc/html/rfc6455)), or HTTP long-polling | The two-way channel |
+| TCP/IP | A reliable stream of bytes |
 
 - **Events.** Every message has an event name and a JSON payload, such as `beacon_update` with a beacon's latest position.
 - **Namespaces.** One connection can carry several separate channels of events, each named like a path, such as `/octane`.

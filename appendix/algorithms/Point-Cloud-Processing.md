@@ -4,15 +4,12 @@
 
 A LiDAR sees everything around a vehicle as a cloud of tens of thousands of 3D points, many times per second. A controller can't use that directly. It needs to know where the obstacles are, as simple shapes on the ground. The usual way there is a short chain of classic algorithms. Each one makes the cloud smaller or more meaningful, and each is explained below.
 
-```mermaid
-flowchart LR
-    scan["Raw scan<br/>~100k points"] --> voxel["Voxel grid<br/>fewer points"]
-    voxel --> ransac["RANSAC<br/>remove the ground"]
-    ransac --> tf["Rigid transform<br/>into the vehicle frame"]
-    tf --> dbscan["DBSCAN<br/>group into objects"]
-    dbscan --> hull["Convex hull<br/>outline each object"]
-    hull --> out["A few 2D polygons"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/point_cloud-chain-dark.svg">
+  <img alt="A raw scan becomes a few 2D polygons in three stages" src="images/diagrams/point_cloud-chain-light.svg">
+</picture>
+
+A raw scan of about 100k points goes in on the left. The voxel grid thins it out, and RANSAC removes the ground. A rigid transform moves the rest into the level vehicle frame. DBSCAN groups those points into objects, and a convex hull outlines each one. A few 2D polygons come out on the right.
 
 ## Concepts
 
@@ -21,17 +18,10 @@ flowchart LR
 
 A LiDAR measures distance with light. It fires a short laser pulse and times how long the reflection takes to come back. Half that time, multiplied by the speed of light, is the distance to the surface that reflected it.
 
-```mermaid
-sequenceDiagram
-    participant L as Laser
-    participant S as Surface
-    participant D as Detector
-    Note over L: t = 0, fire a pulse
-    L->>S: light travels out
-    S->>D: reflection travels back
-    Note over D: t = Δt, pulse received
-    Note over L,D: range = c · Δt / 2
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/point_cloud-tof-dark.svg">
+  <img alt="A pulse goes out, reflects and comes back, and its travel time gives the range" src="images/diagrams/point_cloud-tof-light.svg">
+</picture>
 
 $$
 r = \frac{c\,\Delta t}{2}
@@ -57,13 +47,7 @@ A typical layout for one point looks like this. Each point takes `point_step` by
 | `z` | 8 | float32 |
 | `intensity` | 12 | float32 |
 
-```mermaid
-flowchart LR
-    msg["PointCloud2<br/>header, fields, data"] -->|"read_points(x, y, z)"| arr["NumPy array<br/>N × 3"]
-    arr --> algo["Vectorized maths<br/>on all points at once"]
-```
-
-The helper `sensor_msgs_py.point_cloud2` unpacks the buffer into numbers that NumPy can process. From then on, each step works on the whole array at once instead of looping over points in Python.
+The helper `sensor_msgs_py.point_cloud2` unpacks the buffer into numbers that NumPy can process. Its `read_points` function reads the `x`, `y` and `z` fields of every point into an N × 3 array. From then on, each step works on the whole array at once instead of looping over points in Python.
 
 </details>
 
@@ -99,18 +83,10 @@ Points with the same index share a cube. Keeping the first point of each unique 
 
 RANSAC (random sample consensus) fits a model to data that contains many outliers. To find the ground plane, it repeats a simple loop.
 
-```mermaid
-flowchart TD
-    start(["Start, best = none"]) --> pick["Pick 3 random points"]
-    pick --> plane["Plane through them<br/>ax + by + cz + d = 0"]
-    plane --> count["Count inliers<br/>(closer than the threshold)"]
-    count --> better{"More inliers<br/>than best?"}
-    better -->|yes| keep["best = this plane"]
-    better -->|no| more
-    keep --> more{"Tries left?"}
-    more -->|yes| pick
-    more -->|no| done(["Best plane = ground<br/>its inliers = ground points"])
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/point_cloud-ransac-dark.svg">
+  <img alt="RANSAC loop: fit a plane to 3 random points and keep the one with most inliers" src="images/diagrams/point_cloud-ransac-light.svg">
+</picture>
 
 1. Pick 3 random points and compute the plane $ax + by + cz + d = 0$ through them.
 2. Count the inliers, the points closer to that plane than a distance threshold.
@@ -136,14 +112,12 @@ tries. With half the points on the ground ($w = 0.5$) and $p = 0.99$, that is ab
 
 DBSCAN (density-based spatial clustering of applications with noise) groups points that sit close together. It has two parameters, a radius `eps` and a count `min_points`. Every point falls into one of three roles.
 
-```mermaid
-flowchart TD
-    p["A point"] --> n{"At least min_points points<br/>within eps, itself included?"}
-    n -->|yes| core["Core point<br/>seeds or extends a cluster"]
-    n -->|no| near{"Within eps of<br/>a core point?"}
-    near -->|yes| border["Border point<br/>joins that core's cluster"]
-    near -->|no| noise["Noise<br/>dropped"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/point_cloud-dbscan-dark.svg">
+  <img alt="DBSCAN labels each point as core, border or noise" src="images/diagrams/point_cloud-dbscan-light.svg">
+</picture>
+
+A point is a core point when at least `min_points` points, itself included, lie within `eps` of it. A point that isn't a core point but lies within `eps` of one is a border point. Every other point is noise.
 
 Core points that are within `eps` of each other join the same cluster, so a cluster grows outward from core to core. Border points join the cluster of a nearby core point, but don't extend it. Points that belong to no cluster are labeled noise and dropped.
 
@@ -190,12 +164,10 @@ With all points stacked in an $N \times 3$ array $P$, the whole cloud moves in o
 
 A sensor that is tilted down sees the ground as a sloped plane in its own frame. Dropping the z coordinate in that frame gives wrong 2D positions.
 
-```mermaid
-flowchart LR
-    s["Points in the<br/>tilted sensor frame"] -->|"full 3D R and t"| v["Points in the<br/>level vehicle frame"]
-    v -->|"drop z"| flat["Correct 2D footprint"]
-    s -.->|"drop z directly"| wrong["Distances too short"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/point_cloud-tilt-dark.svg">
+  <img alt="Transform to the level vehicle frame before dropping z" src="images/diagrams/point_cloud-tilt-light.svg">
+</picture>
 
 For example, take a sensor tilted 15° down and a point 10 m straight ahead at the sensor's height. In the tilted frame it sits at $x = 10\cos 15^\circ = 9.66$ m. Dropping z there would place it 34 cm too close. Applying the full 3D rotation into the vehicle frame first makes the xy-plane truly horizontal, so the 2D outlines have the right size and position. See [[Coordinate Frames and TF2]] for frames and transforms in general.
 

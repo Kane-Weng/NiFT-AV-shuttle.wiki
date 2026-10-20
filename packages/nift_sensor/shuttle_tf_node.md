@@ -10,15 +10,10 @@ Frames, TF2, UTM and the heading conventions are explained in [[Coordinate Frame
 
 ## Interfaces
 
-```mermaid
-flowchart LR
-    beacon["beacon_node"] -->|"/gnss/fix"| node["shuttle_tf_node"]
-    beacon -->|"/gnss/heading_deg"| node
-    node -->|"/tf<br/>map → base_link"| wp["waypoint_node"]
-    node -->|"/tf<br/>map → base_link"| ctrl["trajectory_controller"]
-    node -->|"/tf<br/>map → base_link"| rviz["RViz"]
-    node -.->|"/diagnostics"| diag["diagnostics"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-interfaces-dark.svg">
+  <img alt="shuttle_tf_node turns the GNSS fix and heading into map to base_link" src="images/diagrams/shuttle_tf_node-interfaces-light.svg">
+</picture>
 
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
@@ -33,20 +28,14 @@ Both subscriptions use the sensor data QoS profile, to match `beacon_node` ([L72
 
 ### The tree
 
-```mermaid
-flowchart TD
-    map["map"] -->|"shuttle_tf_node<br/>(dynamic, from GNSS)"| base["base_link"]
-    base -->|"robot_state_publisher<br/>(static, from the URDF)"| chassis["chassis"]
-    base --> foot["base_footprint<br/>(on the ground, 0.9525 m below)"]
-    chassis --> velodyne["velodyne<br/>(LiDAR, tilted 15° down)"]
-    chassis --> gps1["gps_frame_1<br/>(front antenna)"]
-    chassis --> gps2["gps_frame_2<br/>(rear antenna)"]
-    chassis --> wheels["wheel and steering frames"]
-    base -.->|"shuttle_tf.launch.py<br/>(static, placeholder)"| lidar["lidar_link"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-tree-dark.svg">
+  <img alt="The TF tree: map to base_link from GNSS, the sensor frames from the URDF" src="images/diagrams/shuttle_tf_node-tree-light.svg">
+</picture>
 
 - `map` is a flat frame in metres, with its origin at a fixed point at Mcity and its axes pointing east and north.
 - `base_link` is the shuttle's reference point, the midpoint between the front and rear axles. Its x axis points forward.
+- `base_footprint` lies on the ground, 0.9525 m below `base_link`. `velodyne` is the LiDAR, tilted 15° down. `gps_frame_1` and `gps_frame_2` are the front and rear antennas.
 - The sensor frames come from the shuttle's URDF, which `robot_state_publisher` publishes as static transforms. The vehicle model is published later with `shuttle_description`. These frames never depend on localization. [[lidar_node]] relies on that to correct the LiDAR's tilt.
 - `lidar_link` comes from `shuttle_tf.launch.py` (see [Running and testing](#running-and-testing)). Its numbers are placeholders, and `lidar_node` uses `velodyne` by default, not `lidar_link`.
 
@@ -57,16 +46,10 @@ The shuttle has no wheel odometry, on the vehicle or in CARLA, so the tree has n
 
 ### From a GNSS fix to a transform
 
-```mermaid
-flowchart TD
-    head["/gnss/heading_deg<br/>compass h"] --> yaw["heading_callback<br/>ψ = 90° − h, in radians"]
-    yaw --> store[("current_yaw_enu")]
-    fix["/gnss/fix<br/>lat, lon"] --> proj["1 Project<br/>UtmProjector → UTM metres"]
-    proj --> sub["Subtract the origin's UTM<br/>→ antenna (x_a, y_a) in map"]
-    sub --> off["3 Move back to base_link<br/>subtract the rotated antenna offset"]
-    store --> off
-    off --> tf["4 Publish map → base_link<br/>(x_b, y_b, 0), yaw-only quaternion,<br/>stamp of the fix"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-fix-dark.svg">
+  <img alt="Each fix is projected, moved back to base_link with the latest yaw, and published" src="images/diagrams/shuttle_tf_node-fix-light.svg">
+</picture>
 
 The node keeps the latest heading ([`heading_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L96-L98)), and on every fix it runs four steps ([`gps_fix_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L100-L129)).
 
@@ -81,12 +64,12 @@ $$
 \begin{bmatrix} x_b \\ y_b \end{bmatrix} = \begin{bmatrix} x_a \\ y_a \end{bmatrix} - \begin{bmatrix} \cos\psi & -\sin\psi \\ \sin\psi & \cos\psi \end{bmatrix} \begin{bmatrix} o_x \\ o_y \end{bmatrix}
 $$
 
-```mermaid
-flowchart LR
-    rear(("rear<br/>antenna")) --- base(("base_link<br/>mid-wheelbase")) ---|"o_x ≈ 1.04 m"| front(("front<br/>antenna<br/>= /gnss/fix"))
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-offset-dark.svg">
+  <img alt="The front antenna sits ahead of base_link on the centre line" src="images/diagrams/shuttle_tf_node-offset-light.svg">
+</picture>
 
-The front antenna sits about 1.04 m ahead of `base_link` on the centre line. Skipping this step would put the shuttle's reference point a metre ahead of where it really is, in whichever direction the shuttle faces.
+The front antenna sits about 1.04 m ahead of `base_link` on the centre line, so $o_x$ is about 1.04 m and $o_y$ is 0. Skipping this step would put the shuttle's reference point a metre ahead of where it really is, in whichever direction the shuttle faces.
 
 > [!IMPORTANT]
 > `waypoint_node` projects GNSS fixes with the same UTM projector and the same map origin. If the two nodes used different origins, the route and the shuttle's pose would be shifted against each other, and the controller would chase a path that isn't there.
@@ -96,12 +79,10 @@ The front antenna sits about 1.04 m ahead of `base_link` on the centre line. Ski
 
 ## Configuration
 
-```mermaid
-flowchart LR
-    org["map_origin_lat<br/>map_origin_lon"] -.-> proj["1 Project and<br/>subtract origin"]
-    off["gnss.offset_x<br/>gnss.offset_y"] -.-> lever["3 Move back<br/>to base_link"]
-    proj --> lever --> pub["4 Publish"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-config-dark.svg">
+  <img alt="The map origin acts on step 1, the antenna offset on step 3" src="images/diagrams/shuttle_tf_node-config-light.svg">
+</picture>
 
 The map origin acts on the projection in step 1. The antenna offset acts on step 3. Parameters are read once at startup ([L46-L54](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L46-L54)).
 
@@ -117,18 +98,12 @@ The map origin acts on the projection in step 1. The antenna offset acts on step
 
 ## Failure modes and health
 
-```mermaid
-stateDiagram-v2
-    state "WARN<br/>Waiting for initial /gnss/fix" as Waiting
-    state "OK<br/>Publishing map → base_link" as OK
-    state "ERROR<br/>GNSS STALE" as Stale
-    [*] --> Waiting
-    Waiting --> OK: first fix
-    OK --> Stale: no fix for 2 s
-    Stale --> OK: fix arrives
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-health-dark.svg">
+  <img alt="Diagnostics states of TF Bridge: waiting, OK and stale" src="images/diagrams/shuttle_tf_node-health-light.svg">
+</picture>
 
-The node reports its health through ROS diagnostics under the name `TF Bridge`, with hardware ID `tf_broadcaster` ([L82-L94](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L82-L94)). It warns while it waits for the first fix. It reports an error, `GNSS STALE`, when no fix has arrived for more than 2 seconds. Because `beacon_node` goes silent instead of repeating old positions, a GNSS outage shows up here too (see [[beacon_node]]).
+The node reports its health through ROS diagnostics under the name `TF Bridge`, with hardware ID `tf_broadcaster` ([L82-L94](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L82-L94)). It warns with `Waiting for initial /gnss/fix` until the first fix arrives. Then it reports OK with `Publishing map → base_link`. It reports the error `GNSS STALE` when no fix has arrived for more than 2 seconds. Because `beacon_node` goes silent instead of repeating old positions, a GNSS outage shows up here too (see [[beacon_node]]).
 
 | Problem | What the node does | What you see |
 |---|---|---|
@@ -145,13 +120,12 @@ The transform carries the fix's timestamp, which is Octane's time for the front 
 
 ## Running and testing
 
-`shuttle_tf.launch.py` starts two nodes.
+`shuttle_tf.launch.py` starts two nodes. It runs `shuttle_tf_node` under the name `shuttle_tf_broadcaster` with `shuttle_tf.yaml`. It also runs a `static_transform_publisher` for `base_link → lidar_link`, at x 1.53 m, z 0.96 m and pitch 0.2618 rad.
 
-```mermaid
-flowchart LR
-    launch["shuttle_tf.launch.py"] --> n1["shuttle_tf_node<br/>name shuttle_tf_broadcaster<br/>+ shuttle_tf.yaml"]
-    launch --> n2["static_transform_publisher<br/>base_link → lidar_link<br/>x 1.53, z 0.96, pitch 0.2618"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-launch-dark.svg">
+  <img alt="shuttle_tf.launch.py starts shuttle_tf_node and a static transform" src="images/diagrams/shuttle_tf_node-launch-light.svg">
+</picture>
 
 The static transform ([L43-L52](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/launch/shuttle_tf.launch.py#L43-L52)) is marked in the code as a placeholder until the LiDAR mount is measured. Its pitch of 0.2618 rad is the 15° tilt.
 

@@ -4,13 +4,10 @@
 
 Every part of a vehicle sees the world from its own point of view. A LiDAR reports an obstacle 5 m in front of the LiDAR. A GNSS receiver reports a position in latitude and longitude. A planner draws its route on a fixed, flat map, and a controller needs to know where the vehicle is on that map. Before any of these pieces can work together, their numbers have to be converted into a common frame. TF2 is the ROS 2 library that does this.
 
-```mermaid
-flowchart LR
-    lidar["Obstacle<br/>5 m ahead of the LiDAR"] -->|"base_link → lidar"| veh["Obstacle in<br/>the vehicle frame"]
-    gnss["GNSS fix<br/>lat, lon"] -->|"projection"| map["Vehicle pose<br/>on the map"]
-    veh -->|"map → base_link"| common["Everything in<br/>one map frame"]
-    map --> common
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/coordinate_frames-intro-dark.svg">
+  <img alt="LiDAR points and the GNSS fix are both converted into one map frame" src="images/diagrams/coordinate_frames-intro-light.svg">
+</picture>
 
 ## Concepts
 
@@ -33,13 +30,10 @@ $$
 
 Two rules make transforms easy to combine.
 
-```mermaid
-flowchart LR
-    A["A"] -->|"T_AB"| B["B"]
-    B -->|"T_BC"| C["C"]
-    A -.->|"T_AC = T_AB · T_BC"| C
-    B -.->|"T_BA = T_AB⁻¹"| A
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/coordinate_frames-rules-dark.svg">
+  <img alt="Chaining and inverting transforms" src="images/diagrams/coordinate_frames-rules-light.svg">
+</picture>
 
 - **Chaining.** To go from $C$ to $A$ through $B$, multiply the transforms, $T_{AC} = T_{AB}\,T_{BC}$.
 - **Inverting.** To go the other way, invert the transform, $T_{BA} = T_{AB}^{-1}$. For a rigid transform the inverse is cheap, with rotation $R^\top$ and translation $-R^\top\mathbf{t}$.
@@ -63,12 +57,10 @@ Two ROS standards, called REPs, fix the conventions so that packages from differ
 | `odom` | The world | Smooth and continuous with no jumps, but it drifts slowly over time |
 | `base_link` | The robot | Moves with the robot |
 
-```mermaid
-flowchart LR
-    map["map"] -->|"localization<br/>(GNSS, map matching)"| odom["odom"]
-    odom -->|"odometry<br/>(wheels, IMU)"| base["base_link"]
-    map -.->|"no odometry:<br/>publish directly"| base
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/coordinate_frames-rep105-dark.svg">
+  <img alt="REP 105: map to odom to base_link, or map to base_link without odometry" src="images/diagrams/coordinate_frames-rep105-light.svg">
+</picture>
 
 The usual chain is `map → odom → base_link`. Wheel odometry provides the smooth `odom → base_link`. A localization system such as GNSS provides `map → odom`, which absorbs the drift. A robot without odometry can skip `odom` and publish `map → base_link` directly.
 
@@ -84,15 +76,10 @@ Transforms come in two kinds.
 - **Static transforms** never change, like a sensor bolted to the chassis. They are published once on `/tf_static`, and late subscribers still receive them.
 - **Dynamic transforms** change over time, like a vehicle moving on the map. They are published again and again on `/tf`, each with a timestamp.
 
-```mermaid
-flowchart LR
-    b1["Broadcaster<br/>(dynamic)"] -->|"/tf"| lis
-    b2["Static broadcaster"] -->|"/tf_static"| lis
-    subgraph user ["Node that needs a transform"]
-        lis["TransformListener"] --> buf[("Buffer<br/>a few seconds of history")]
-        buf --> look["lookup_transform(target, source, time)"]
-    end
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/coordinate_frames-tf2-dark.svg">
+  <img alt="Broadcasters publish transforms, a listener fills a buffer, the node looks them up" src="images/diagrams/coordinate_frames-tf2-light.svg">
+</picture>
 
 A node publishes transforms with a broadcaster. A node that needs transforms creates a buffer and a listener. The listener subscribes to `/tf` and `/tf_static` and fills the buffer, which keeps a few seconds of history. The node then calls `lookup_transform(target, source, time)`. Asking for time zero means "the latest available". Asking for a specific time lets TF2 interpolate between stored transforms, so a LiDAR scan can be transformed with the pose from the moment it was taken. Asking for a time outside the stored history raises an error instead of guessing.
 
@@ -138,10 +125,8 @@ $$
 
 Latitude and longitude are angles on a curved Earth (see [[GNSS RTK]]). A planner and a controller want flat x and y coordinates in metres. A map projection converts one into the other. No projection keeps every distance and angle exactly, but over a small area the errors can be made tiny.
 
-```mermaid
-flowchart LR
-    ll["lat, lon<br/>(degrees on WGS-84)"] -->|"UTM projection"| en["easting, northing<br/>(hundreds of km)"]
-    en -->|"minus the origin's<br/>easting, northing"| local["local x, y<br/>(metres, small)"]
+```text
+lat, lon (degrees)  →  UTM easting, northing (metres, very large)  →  local x, y (metres, small)
 ```
 
 UTM (Universal Transverse Mercator) splits the world into 60 zones, each 6° of longitude wide, and projects each zone onto its own flat grid. Inside a zone, distances are within about 0.1% of the truth. A UTM position is an easting and a northing in metres. Mcity lies between 84° W and 78° W, in zone **17N**.
@@ -217,12 +202,10 @@ $$
 T_{\text{map},\text{odom}} = T_{\text{map},\text{base}} \; T_{\text{odom},\text{base}}^{-1}
 $$
 
-```mermaid
-flowchart LR
-    gnss["GNSS pose<br/>T_map,base"] --> corr["T_map,odom =<br/>T_map,base · T_odom,base⁻¹"]
-    odo["Odometry<br/>T_odom,base"] --> corr
-    corr -->|"/tf"| tree["map → odom → base_link"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/coordinate_frames-map-odom-dark.svg">
+  <img alt="The GNSS pose and the odometry give the map to odom correction" src="images/diagrams/coordinate_frames-map-odom-light.svg">
+</picture>
 
 Here "base" stands for `base_link`. The chain `map → odom → base_link` then puts the robot where GNSS says it is, while the odometry keeps the motion smooth between fixes.
 

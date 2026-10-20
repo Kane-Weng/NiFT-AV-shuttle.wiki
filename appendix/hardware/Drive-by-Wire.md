@@ -7,22 +7,12 @@
 <details>
 <summary><b>What drive-by-wire means</b></summary>
 
-In a conventional car, the steering wheel turns the wheels through a shaft, and the brake pedal pushes fluid to the brakes. In a drive-by-wire (DBW) vehicle, the driver's controls have no mechanical link to the actuators. An ECU drives the steering motor, the brake and the throttle, and it takes its commands as electronic signals.
+In a conventional car, the steering wheel turns the wheels through a shaft, and the brake pedal pushes fluid to the brakes. In a drive-by-wire (DBW) vehicle, the driver's controls have no mechanical link to the actuators. An ECU drives the steering motor, the brake, the throttle or motor controller and the gear selector. It takes its commands as electronic signals.
 
-```mermaid
-flowchart LR
-    subgraph mech["Conventional"]
-        w1["steering wheel"] -->|"shaft"| s1["wheels"]
-        p1["brake pedal"] -->|"hydraulics"| b1["brakes"]
-    end
-    subgraph dbw["Drive-by-wire"]
-        src["driver controls<br/>or computer"] -->|"CAN frames"| ecu["DBW ECU"]
-        ecu --> sm["steering motor"]
-        ecu --> ba["brake actuator"]
-        ecu --> mc["throttle or<br/>motor controller"]
-        ecu --> gs["gear selector"]
-    end
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/drive_by_wire-compare-dark.svg">
+  <img alt="A conventional car links controls to wheels and brakes, a DBW vehicle sends CAN frames to an ECU" src="images/diagrams/drive_by_wire-compare-light.svg">
+</picture>
 
 That's what lets software drive a vehicle. The computer sends the same kind of signals the driver's controls would. It also means the software must follow the rules that a human driver follows without thinking.
 
@@ -33,12 +23,10 @@ That's what lets software drive a vehicle. The computer sends the same kind of s
 
 A path-following controller usually thinks in physical terms. It wants a steering angle and a speed or an acceleration. A DBW ECU thinks in actuator terms. It wants a gear, a brake level, a throttle level and a steering value, often as small integers in a vendor-defined range.
 
-```mermaid
-flowchart LR
-    ctrl["controller<br/>steering angle, effort u"] --> map["mapping layer<br/>direction logic, limits,<br/>scaling"]
-    map --> enc["frame encoder<br/>bytes in the vendor's layout"]
-    enc --> bus["CAN bus"] --> ecu["DBW ECU"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/drive_by_wire-mapping-dark.svg">
+  <img alt="A mapping layer and a frame encoder sit between the controller and the ECU" src="images/diagrams/drive_by_wire-mapping-light.svg">
+</picture>
 
 So most stacks put a thin layer between the two. It picks the gear and splits one signed effort into throttle or brake. It clips each value to the range the ECU accepts and scales it into the integers on the wire. Keeping this layer in one place means only one module has to know the vendor's wire format. Everything else in the stack stays in physical units.
 

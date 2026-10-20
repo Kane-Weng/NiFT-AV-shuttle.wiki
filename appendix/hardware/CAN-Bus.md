@@ -11,16 +11,12 @@ CAN bus (Controller Area Network) is the standard network that lets the electron
 
 An ECU is a small computer that controls one function of the vehicle, such as steering or braking. It is built from a microcontroller (MCU), a CAN controller and a CAN transceiver. On the bus, every ECU is a node.
 
-```mermaid
-flowchart LR
-    t1["120 Ω"] --- a((" ")) --- b((" ")) --- c((" ")) --- d((" ")) --- t2["120 Ω"]
-    a --- e1["Steering ECU"]
-    b --- e2["Brake ECU"]
-    c --- e3["Powertrain ECU"]
-    d --- e4["Computer with<br/>USB-to-CAN adapter"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/can_bus-topology-dark.svg">
+  <img alt="Every ECU hangs off the same pair of wires, with a resistor at each end" src="images/diagrams/can_bus-topology-light.svg">
+</picture>
 
-All nodes connect to the same pair of wires, so every frame one node sends reaches all the others. There is no address and no master. Each node keeps the frames it cares about and ignores the rest, based on the frame's ID.
+All nodes connect to the same pair of wires, so every frame one node sends reaches all the others. There is no address and no master. Each node keeps the frames it cares about and ignores the rest, based on the frame's ID. A 120 Ω resistor closes each end of the bus, as the next section explains. The computer reaches the bus through a USB-to-CAN adapter.
 
 </details>
 
@@ -53,19 +49,10 @@ Here two nodes start sending at the same moment. One sends ID `0x100`, the other
 | `0x101` | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **1** |
 | Bus | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
 
-```mermaid
-sequenceDiagram
-    participant A as Node A (ID 0x100)
-    participant Bus
-    participant B as Node B (ID 0x101)
-    Note over A,B: Bits 10 to 1 are equal, so both keep sending
-    A->>Bus: bit 0 = 0 (dominant)
-    B->>Bus: bit 0 = 1 (recessive)
-    Bus-->>A: reads 0, as sent, keeps sending
-    Bus-->>B: reads 0, not 1, lost
-    B->>B: stop and retry after this frame
-    A->>Bus: rest of the frame
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/can_bus-arbitration-dark.svg">
+  <img alt="Arbitration between ID 0x100 and ID 0x101: the lower ID wins" src="images/diagrams/can_bus-arbitration-light.svg">
+</picture>
 
 The IDs are equal up to the last bit. There, node A sends a dominant 0 and node B a recessive 1. The bus shows 0. Node A sees what it sent and carries on. Node B sees a bit it didn't send, so it falls silent and becomes a receiver. It sends its frame again once the bus is free. Nothing was lost, and node A's frame was never disturbed.
 
@@ -74,39 +61,26 @@ The IDs are equal up to the last bit. There, node A sends a dominant 0 and node 
 <details>
 <summary><b>The CAN frame</b></summary>
 
-A classic CAN data frame with a standard 11-bit ID looks like this on the wire. The picture shows a frame with 8 data bytes.
+A classic CAN data frame with a standard 11-bit ID has these fields on the wire, in this order.
 
-```mermaid
-packet-beta
-0: "SOF"
-1-11: "Identifier (11 bits)"
-12: "RTR"
-13: "IDE"
-14: "r0"
-15-18: "DLC"
-19-82: "Data (0 to 8 bytes)"
-83-97: "CRC (15 bits)"
-98: "CRC del."
-99: "ACK"
-100: "ACK del."
-101-107: "EOF (7 bits)"
-```
-
-| Field | What it holds |
-|---|---|
-| SOF | Start of frame, one dominant bit that wakes up every receiver. |
-| ID | 11 bits (standard) or 29 bits (extended). It names the message and sets its priority. |
-| RTR | Remote Transmission Request. 0 for a data frame that carries data, 1 for a remote frame that asks another node for data. |
-| IDE | Identifier Extension. 0 for a standard ID, 1 for an extended ID. |
-| DLC | Data Length Code, the number of data bytes from 0 to 8. |
-| Data | The payload, up to 8 bytes. |
-| CRC | A checksum that lets receivers detect a corrupted frame. |
-| ACK | Every node that received the frame correctly drives this bit dominant, so the sender knows it arrived. |
-| EOF | End of frame, seven recessive bits. |
+| Field | Bits | What it holds |
+|---|---:|---|
+| SOF | 1 | Start of frame, one dominant bit that wakes up every receiver. |
+| ID | 11 | The identifier, 11 bits here (29 bits in an extended frame). It names the message and sets its priority. |
+| RTR | 1 | Remote Transmission Request. 0 for a data frame that carries data, 1 for a remote frame that asks another node for data. |
+| IDE | 1 | Identifier Extension. 0 for a standard ID, 1 for an extended ID. |
+| r0 | 1 | Reserved. |
+| DLC | 4 | Data Length Code, the number of data bytes from 0 to 8. |
+| Data | 0 to 64 | The payload, up to 8 bytes. |
+| CRC | 15 | A checksum that lets receivers detect a corrupted frame. |
+| CRC delimiter | 1 | One recessive bit. |
+| ACK | 1 | Every node that received the frame correctly drives this bit dominant, so the sender knows it arrived. |
+| ACK delimiter | 1 | One recessive bit. |
+| EOF | 7 | End of frame, seven recessive bits. |
 
 Software usually only deals with the ID, the flags, the DLC and the data. The controller chip handles the rest.
 
-The frame above is 108 bits long, plus 3 bits of gap before the next frame. The controller also inserts a stuff bit after five equal bits in a row, so the receivers stay in sync. At 500 kbit/s, a full 8-byte frame takes about a quarter of a millisecond.
+With 8 data bytes the frame is 108 bits long, plus 3 bits of gap before the next frame. The controller also inserts a stuff bit after five equal bits in a row, so the receivers stay in sync. At 500 kbit/s, a full 8-byte frame takes about a quarter of a millisecond.
 
 </details>
 
@@ -115,13 +89,12 @@ The frame above is 108 bits long, plus 3 bits of gap before the next frame. The 
 
 A signal can be longer than one byte, such as a 16-bit steering value. Then the sender and the receiver must agree on the order of its bytes. Intel order (little-endian) puts the least significant byte first. Motorola order (big-endian) puts the most significant byte first.
 
-```mermaid
-flowchart LR
-    bytes["data bytes on the wire<br/>E2 07"] --> intel["Intel order<br/>0x07E2 = 2018"]
-    bytes --> moto["Motorola order<br/>0xE207 = 57,863"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/can_bus-byte-order-dark.svg">
+  <img alt="The same two bytes read in Intel and in Motorola order" src="images/diagrams/can_bus-byte-order-light.svg">
+</picture>
 
-The same two bytes give very different numbers in the two orders. A receiver that guesses wrong gets values that are far off, or values that jump wildly as the low byte changes.
+The same two bytes give very different numbers in the two orders. Intel order reads `E2 07` as `0x07E2`, which is 2018. Motorola order reads it as `0xE207`, which is 57,863. A receiver that guesses wrong gets values that are far off, or values that jump wildly as the low byte changes.
 
 </details>
 

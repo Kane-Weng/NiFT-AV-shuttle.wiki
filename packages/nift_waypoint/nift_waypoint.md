@@ -4,28 +4,12 @@
 
 ## Role in the stack
 
-```mermaid
-flowchart LR
-    subgraph sensing["nift_sensor"]
-        beacon["beacon_node"]
-        tfn["shuttle_tf_node"]
-    end
-    subgraph planning["nift_waypoint"]
-        wp["waypoint_node"]
-    end
-    subgraph control["nift_control"]
-        ctrl["trajectory_controller"]
-    end
-    ui["RViz or web dashboard"]
-    beacon -->|"/gnss/fix"| wp
-    tfn -.->|"TF map → base_link"| wp
-    ui -->|"/goal_pose"| wp
-    wp -->|"/planned_path"| ctrl
-    wp -->|"markers"| ui
-    beacon -->|"/gnss/fix"| tfn
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/nift_waypoint-role-dark.svg">
+  <img alt="waypoint_node plans between sensing and control" src="images/diagrams/nift_waypoint-role-light.svg">
+</picture>
 
-The package sits between sensing and control. [[beacon_node]] reports where the shuttle is, and [[shuttle_tf_node]] turns that into the `map → base_link` transform. An operator picks a goal in RViz or the web dashboard. `waypoint_node` plans a path from the shuttle to the goal once, and the trajectory controller in `nift_control` follows it. The controller isn't published in this repository yet.
+The package sits between sensing and control. [[beacon_node]] reports where the shuttle is, and [[shuttle_tf_node]] turns that into the `map → base_link` transform. An operator picks a goal in RViz or the web dashboard. `waypoint_node` plans a path from the shuttle to the goal once, and the trajectory controller in `nift_control` follows it. The node also sends markers back to RViz, so the operator sees the map and the route. The controller isn't published in this repository yet, so it is drawn grey and dashed.
 
 The package was written by Kane Weng and Chun Ho (Jimmy) Wang.
 
@@ -33,19 +17,12 @@ The package was written by Kane Weng and Chun Ho (Jimmy) Wang.
 
 - [[waypoint_node]] plans a lane-following path to each goal, with a direct curve as the fallback when the goal is off the map.
 
-The node keeps ROS code in one file and puts the maths in small helper modules, most of them free of ROS and Lanelet2.
+The node keeps ROS code in one file and puts the maths in small helper modules, most of them free of ROS and Lanelet2. Each arrow points from a module to a module it calls.
 
-```mermaid
-flowchart TD
-    node["waypoint_node.py<br/>ROS callbacks, pipeline"] --> planner["lanelet_planner.py<br/>route, centerlines, A* (unused)"]
-    node --> traj["trajectory.py<br/>entry, exit and direct curves"]
-    node --> coord["coord_transform.py<br/>Lanelet2 x, y ↔ map frame"]
-    node --> viz["visualizer.py<br/>RViz markers"]
-    planner --> poly["polyline.py<br/>project and trim centerlines"]
-    planner --> geo["geometry.py<br/>Bezier, radius, thinning"]
-    traj --> geo
-    poly --> geo
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/nift_waypoint-modules-dark.svg">
+  <img alt="Which module of waypoint_node calls which" src="images/diagrams/nift_waypoint-modules-light.svg">
+</picture>
 
 | Module | What it holds |
 |---|---|
@@ -63,12 +40,10 @@ The package has no launch file of its own. On the shuttle, the system bringup in
 
 ## Configuration
 
-```mermaid
-flowchart LR
-    yaml["config/waypoint_params.yaml"] -->|"ROS parameters"| wp["waypoint_node"]
-    cfg["nift_bringup<br/>shuttle_config.py"] -->|"wheel_base<br/>max_steering_angle"| wp
-    osm[("Lanelet2 .osm map")] -->|"map_file"| wp
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/nift_waypoint-config-dark.svg">
+  <img alt="waypoint_node reads a parameter file, the shuttle constants and a map" src="images/diagrams/nift_waypoint-config-light.svg">
+</picture>
 
 [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml) feeds `waypoint_node`. It installs to `share/nift_waypoint/config/`. [The node page](waypoint_node#configuration) shows which pipeline stage each parameter acts on.
 

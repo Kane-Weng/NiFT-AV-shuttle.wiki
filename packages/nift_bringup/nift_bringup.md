@@ -4,24 +4,14 @@
 
 ## Role in the stack
 
-```mermaid
-flowchart BT
-    subgraph bringup["nift_bringup"]
-        sc["ShuttleConfig<br/>(frozen constants)"]
-        vs["VehicleState<br/>(pose and speed)"]
-        launch["system launch"]
-    end
-    wp[waypoint_node] -->|imports| sc
-    ctrl[trajectory_controller] -.->|imports| sc
-    ctrl -.->|imports| vs
-    launch -.->|starts| stack["all nodes, on the shuttle<br/>or in simulation"]
-    classDef later fill:#eeeeee,stroke:#999999,stroke-dasharray: 5 5,color:#555555
-    class ctrl,launch,stack later
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/nift_bringup-role-dark.svg">
+  <img alt="Other packages import the shuttle constants from nift_bringup" src="images/diagrams/nift_bringup-role-light.svg">
+</picture>
 
 `nift_bringup` sits at the bottom of the package graph. It has no node of its own. It holds what the whole stack shares, so other packages depend on it and it depends on none of them. Grey dashed parts aren't published yet.
 
-Today [[waypoint_node]] imports `ShuttleConfig` to work out the shuttle's turning circle. The trajectory controller imports both classes, and the system launch will start every node. Both arrive in later steps.
+Today [[waypoint_node]] imports `ShuttleConfig` to work out the shuttle's turning circle. The trajectory controller imports both `ShuttleConfig` and `VehicleState`, and the system launch will start every node, on the shuttle or in simulation. Both arrive in later steps.
 
 ## Nodes
 

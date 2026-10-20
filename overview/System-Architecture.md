@@ -19,114 +19,67 @@ A node is a program that does one job. Nodes exchange typed messages over named 
 
 ### The node graph
 
-```mermaid
-flowchart LR
-    gnss(["GNSS beacons<br/>+ Octane server"]) -->|socket.io| beacon[beacon_node]
-    lidarhw(["LiDAR driver"]) -->|"/scan"| lidar[lidar_node]
-    beacon -->|"/gnss/fix<br/>/gnss/heading_deg"| tf[shuttle_tf_node]
-    beacon -->|"/gnss/fix"| wp[waypoint_node]
-    tf -->|"TF map → base_link"| wp
-    rviz(["RViz"]) -->|"/goal_pose<br/>/initialpose"| wp
-    web["web dashboard<br/>(rosbridge)"] -.->|"/goal_pose"| wp
-    wp -.->|"/planned_path"| ctrl[trajectory_controller]
-    beacon -.->|"/gnss/vel"| ctrl
-    tf -.->|"TF map → base_link"| ctrl
-    lidar -.->|"/obstacles"| ctrl
-    ctrl -.->|"/nav_telemetry"| web
-    ctrl -.-|uses| dbw[["dbw_interface<br/>(library)"]]
-    ctrl -.->|"/to_can_bus"| can(["ros2_socketcan<br/>→ CAN bus → DBW ECU"])
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/system-node-graph-dark.svg">
+  <img alt="Node graph in four stages: sensing and localization, planning, control, actuation" src="images/diagrams/system-node-graph-light.svg">
+</picture>
 
-    classDef later fill:#eeeeee,stroke:#999999,stroke-dasharray: 5 5,color:#555555
-    class ctrl,web later
-```
+Read the graph from left to right. Each numbered stage is one step from the sensors to the wheels. Grey boxes are parts that aren't published yet. [[Reading the Diagrams]] explains every shape and arrow.
 
-Square boxes are published nodes. Grey dashed boxes and dashed arrows are parts that aren't published yet. Rounded boxes are drivers, servers and tools from outside this repository (see [[External Dependencies]]). The box with double edges is a library, not a node.
-
-Read the graph from left to right.
-
-1. **Sensing.** [[beacon_node]] reads the front and rear GNSS beacons from the Octane server and publishes the position, the heading and the speed. [[lidar_node]] turns each LiDAR scan into 2D obstacle polygons on `/obstacles`.
-2. **Localization.** [[shuttle_tf_node]] projects each GNSS fix into the flat `map` frame and broadcasts the shuttle's pose as the TF transform `map → base_link`. The controller reads the pose from TF. The planner projects the raw fix itself to find its start point.
-3. **Planning.** [[waypoint_node]] waits for a goal from RViz or the dashboard. It routes on a Lanelet2 HD map from the shuttle to the goal, smooths the route and publishes `/planned_path`.
-4. **Control.** `trajectory_controller` follows the path. It steers with Pure Pursuit, sets the speed with ADRC and slows down or stops for obstacles. It is not published yet.
-5. **Actuation.** The controller hands its commands to [[dbw_interface]], the only code that knows the shuttle's CAN wire format. The resulting frames go out on `/to_can_bus`, and `ros2_socketcan` writes them to the CAN bus, where the drive-by-wire ECU moves the shuttle.
-
-### Packages
-
-```mermaid
-flowchart TB
-    bringup["nift_bringup<br/>ShuttleConfig"]
-    sensor["nift_sensor<br/>beacon_node · lidar_node · shuttle_tf_node"]
-    waypoint["nift_waypoint<br/>waypoint_node"]
-    control["nift_control<br/>dbw_interface · trajectory_controller"]
-    sim["nift_simulation<br/>vehicle model · CARLA bridge"]
-    web["nift_web · nift_web_frontend<br/>dashboard"]
-    waypoint -->|imports| bringup
-    control -->|imports| bringup
-    sim -.->|"decodes CAN with"| control
-    classDef later fill:#eeeeee,stroke:#999999,stroke-dasharray: 5 5,color:#555555
-    class sim,web later
-```
-
-The arrows are build and import dependencies, not topics. `nift_bringup` sits at the bottom, because it holds the vehicle constants that the other packages import.
-
-| Package | Nodes | Status | Page |
-|---|---|---|---|
-| `nift_bringup` | none yet (vehicle constants) | constants published, system launch later | [[nift_bringup]] |
-| `nift_sensor` | `beacon_node`, `lidar_node`, `shuttle_tf_node` | published | [[nift_sensor]] |
-| `nift_waypoint` | `waypoint_node` | published | [[nift_waypoint]] |
-| `nift_control` | `dbw_interface` (library), `trajectory_controller` | CAN interface published, controllers later | [[nift_control]] |
-| `nift_simulation` | URDF vehicle model, RViz plugins, CARLA bridge | later | |
-| `nift_web`, `nift_web_frontend` | rosbridge server and React dashboard | later | |
+1. **Sensing and localization.** [[beacon_node]] reads the front and rear GNSS beacons from the Octane server and publishes the position, the heading and the speed. [[shuttle_tf_node]] projects each GNSS fix into the flat `map` frame and broadcasts the shuttle's pose as the TF transform `map → base_link`. [[lidar_node]] turns each LiDAR scan into 2D obstacle polygons on `/obstacles`.
+2. **Planning.** [[waypoint_node]] waits for a goal from the operator, in RViz or on the web dashboard. It routes on a Lanelet2 HD map from the shuttle to the goal, smooths the route and publishes `/planned_path`.
+3. **Control.** `trajectory_controller` follows the path. It steers with Pure Pursuit, sets the speed with ADRC and slows down or stops for obstacles. It reads the speed, the obstacles and the pose straight from stage 1, on the arrow above the stages. It also sends its state to the web dashboard on `/nav_telemetry`, which is feedback and so isn't drawn. It is not published yet.
+4. **Actuation.** The controller hands its commands to [[dbw_interface]], the only code that knows the shuttle's CAN wire format. The frames go out on `/to_can_bus`, and `ros2_socketcan` writes them to the CAN bus, where the drive-by-wire ECU moves the shuttle.
 
 ### Main topics
 
-| Topic | Type | From | To |
+The graph shows who sends what to whom. This table shows what one message looks like. The examples tell one small story. The shuttle is 34 m east and 12 m north of the map origin, facing east at 2.5 m/s, with a box 6 m ahead, on its way to a goal.
+
+| Topic | Example | Reads as | Type |
 |---|---|---|---|
-| `/gnss/fix` | `sensor_msgs/NavSatFix` | `beacon_node` | `shuttle_tf_node`, `waypoint_node` |
-| `/gnss/heading_deg` | `std_msgs/Float64` | `beacon_node` | `shuttle_tf_node` |
-| `/gnss/vel` | `geometry_msgs/TwistStamped` | `beacon_node` | `trajectory_controller` |
-| TF `map → base_link` | `tf2_msgs/TFMessage` | `shuttle_tf_node` | `waypoint_node`, `trajectory_controller` |
-| `/scan` | `sensor_msgs/PointCloud2` | LiDAR driver or simulator | `lidar_node` |
-| `/obstacles` | `geometry_msgs/PolygonStamped` | `lidar_node` | `trajectory_controller` |
-| `/goal_pose` | `geometry_msgs/PoseStamped` | RViz or dashboard | `waypoint_node` |
-| `/planned_path` | `nav_msgs/Path` | `waypoint_node` | `trajectory_controller` |
-| `/to_can_bus` | `can_msgs/Frame` | `trajectory_controller` | `ros2_socketcan` or the simulator |
-| `/nav_telemetry` | `std_msgs/String` | `trajectory_controller` | dashboard |
+| `/gnss/fix` | `lat 42.30061, lon −83.69827` | The front antenna's position on Earth, in degrees | `sensor_msgs/NavSatFix` |
+| `/gnss/heading_deg` | `90.0` | Facing east (0 is north, clockwise) | `std_msgs/Float64` |
+| `/gnss/vel` | `twist.linear.x: 2.5` | Driving at 2.5 m/s, about 9 km/h | `geometry_msgs/TwistStamped` |
+| TF `map → base_link` | `x 34.0, y 12.0, yaw 0°` | The shuttle's pose in metres on the flat map, facing +x (east) | `tf2_msgs/TFMessage` |
+| `/scan` | `x 6.5, y 0.1, z −0.4, intensity 37` (one point) | Tens of thousands of such points per scan, in the LiDAR frame | `sensor_msgs/PointCloud2` |
+| `/obstacles` | `(6.2, −0.4) (6.9, −0.4) (6.9, 0.5) (6.2, 0.5)` | A box 6.2 m ahead, slightly to the left. An empty polygon means nothing ahead | `geometry_msgs/PolygonStamped` |
+| `/goal_pose` | `x 120.0, y 45.0` | Drive to this point on the map. The orientation is ignored | `geometry_msgs/PoseStamped` |
+| `/planned_path` | `(34.0, 12.0) → … → (120.0, 45.0)` | A list of points from the shuttle to the goal, in the `map` frame | `nav_msgs/Path` |
+| `/to_can_bus` | `0x101  01 00 0A E2 07` | Forward gear, no brake, pedal 10, steering +5.18° | `can_msgs/Frame` |
+| `/nav_telemetry` | JSON text | The controller's state for the dashboard (published later) | `std_msgs/String` |
 
 Every node also reports its health on `/diagnostics`. [[ROS Workspace Design]] explains the QoS choices behind these topics.
 
+### Packages
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/system-packages-dark.svg">
+  <img alt="The ROS 2 packages and their nodes" src="images/diagrams/system-packages-light.svg">
+</picture>
+
+Each outer box is a ROS 2 package, and the boxes inside it are its nodes. `dbw_interface` is a library, not a node. `ShuttleConfig` holds the vehicle constants, which `nift_waypoint` and `nift_control` import. The packages in grey aren't published yet.
+
+| Package | Status | Page |
+|---|---|---|
+| `nift_bringup` | constants published, system launch later | [[nift_bringup]] |
+| `nift_sensor` | published | [[nift_sensor]] |
+| `nift_waypoint` | published | [[nift_waypoint]] |
+| `nift_control` | CAN interface published, controllers later | [[nift_control]] |
+| `nift_simulation` | later (vehicle model, RViz plugins, CARLA bridge) | |
+| `nift_web`, `nift_web_frontend` | later (rosbridge server and React dashboard) | |
+
 ### Real vehicle and simulation share one code path
 
-```mermaid
-flowchart LR
-    subgraph real["Real shuttle"]
-        octane["Octane server<br/>+ 2 RTK beacons"]
-        velo["LiDAR driver"]
-        sock["ros2_socketcan<br/>→ DBW ECU"]
-    end
-    subgraph stack["Autonomy nodes (same code in both)"]
-        beacon[beacon_node]
-        lidar[lidar_node]
-        ctrl["trajectory_controller<br/>+ dbw_interface"]
-    end
-    subgraph sim["CARLA simulation"]
-        emu["Octane emulator"]
-        clidar["simulated LiDAR"]
-        vecu["virtual ECU<br/>(dbw_interface decoders)"]
-    end
-    octane -->|socket.io| beacon
-    emu -.->|socket.io| beacon
-    velo -->|"/scan"| lidar
-    clidar -.->|"/scan"| lidar
-    ctrl -->|"/to_can_bus"| sock
-    ctrl -.->|"/to_can_bus"| vecu
-    classDef later fill:#eeeeee,stroke:#999999,stroke-dasharray: 5 5,color:#555555
-    class ctrl,emu,clidar,vecu later
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/system-real-sim-dark.svg">
+  <img alt="Real shuttle and CARLA simulation feed the same autonomy nodes" src="images/diagrams/system-real-sim-light.svg">
+</picture>
 
-The simulator replaces only what the hardware provides. On the left, the real shuttle feeds the stack through the Octane server, the LiDAR driver and the CAN bus. On the right, the CARLA bridge offers the same three interfaces. Its Octane emulator speaks the same socket.io protocol, so `beacon_node` runs unchanged with a different server address. Its simulated LiDAR publishes the same `/scan` cloud in the same `velodyne` frame. Its virtual ECU reads the real CAN frames from `/to_can_bus` and decodes them with the decoders in [[dbw_interface]].
+Orange boxes with a thick outline exist only on the real shuttle. Blue dashed boxes exist only in the CARLA simulation. Everything else is the same code in both.
 
-So the nodes in the middle never know whether they drive the shuttle or the simulator. There is no simulation branch inside them, and every simulated run also tests the CAN encoding and the GNSS client. The CARLA bridge and the system launch that picks real or sim are published later.
+The simulator replaces only what the hardware provides. The CARLA bridge offers the same three interfaces as the shuttle. Its Octane emulator speaks the same socket.io protocol, so `beacon_node` runs unchanged with a different server address. Its simulated LiDAR publishes the same `/scan` cloud in the same `velodyne` frame. Its virtual ECU reads the real CAN frames from `/to_can_bus` and decodes them with the decoders in [[dbw_interface]].
+
+So the autonomy nodes never know whether they drive the shuttle or the simulator. There is no simulation branch inside them, and every simulated run also tests the CAN encoding and the GNSS client. The CARLA bridge and the system launch that picks real or sim are published later.
 
 ### One source of truth for the vehicle
 

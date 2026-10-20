@@ -22,16 +22,12 @@ The type of each border line carries meaning too. A dashed line may be crossed, 
 <details>
 <summary><b>Map primitives and the file format</b></summary>
 
-```mermaid
-flowchart BT
-    pt["Point<br/>id, position"] --> ls["LineString<br/>ordered points + type tag"]
-    ls -->|"left and right bound"| ll["Lanelet<br/>one lane piece, one direction"]
-    ls -->|"outer bound"| ar["Area<br/>parking lot, plaza"]
-    ls -->|"stop line, sign position"| re["Regulatory element<br/>traffic light, right of way,<br/>speed limit"]
-    re -->|"referenced by"| ll
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lanelet2_routing-primitives-dark.svg">
+  <img alt="Points make line strings, and line strings make lanelets, areas and rules" src="images/diagrams/lanelet2_routing-primitives-light.svg">
+</picture>
 
-A Lanelet2 map is built from a few kinds of primitives, each one made of the ones below it in the diagram.
+A Lanelet2 map is built from a few kinds of primitives. In the diagram, each arrow points from a primitive to one that is built from it or refers to it.
 
 - **Point.** A position with an id.
 - **LineString.** An ordered list of points, with tags such as `type=line_thin` and `subtype=dashed`. Lane borders, stop lines and curbs are all line strings.
@@ -50,14 +46,10 @@ A **regulatory element** is a rule attached to the map. It refers to the geometr
 
 The map only stores facts. A **traffic rules** object interprets them for one kind of road user in one country. It is created from a location and a participant, for example `Locations.Germany` and `Participants.Vehicle`.
 
-```mermaid
-flowchart LR
-    ll["Lanelet<br/>tags, bounds"] --> tr["Traffic rules<br/>location + participant"]
-    re["Regulatory elements<br/>of that lanelet"] --> tr
-    tr --> q1["may I drive here,<br/>and in which direction?"]
-    tr --> q2["may I change lanes<br/>across this border?"]
-    tr --> q3["what is the<br/>speed limit?"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lanelet2_routing-traffic-rules-dark.svg">
+  <img alt="A traffic rules object answers questions about the map for one road user" src="images/diagrams/lanelet2_routing-traffic-rules-light.svg">
+</picture>
 
 The same map gives different answers to a car, a bicycle and a pedestrian. A bike lane is passable for a bicycle and not for a car. The routing graph below is always built for one traffic rules object, so it only contains moves that this road user may make.
 
@@ -66,11 +58,8 @@ The same map gives different answers to a car, a bicycle and a pedestrian. A bik
 <details>
 <summary><b>Map projection and the origin</b></summary>
 
-```mermaid
-flowchart LR
-    gps["lat, lon<br/>degrees"] --> utm["UTM zone of the origin<br/>easting, northing in metres"]
-    utm --> sub["subtract the origin's<br/>easting and northing"]
-    sub --> local["local x, y<br/>metres from the origin"]
+```text
+lat, lon (degrees) → UTM easting, northing (metres) → minus the origin → local x, y (metres)
 ```
 
 Geometry such as lengths, angles and curves is easiest in flat metres, but the map and GNSS both use latitude and longitude on a round Earth. A **map projection** flattens the Earth's surface onto a plane. Lanelet2's `UtmProjector` uses UTM (Universal Transverse Mercator). UTM splits the Earth into 60 zones, each 6° of longitude wide, and projects each zone onto its own plane. Inside a zone the scale is wrong by less than about 0.1%, which is far below lane width over a few kilometres.
@@ -87,15 +76,12 @@ As an example, with the origin at (49.0, 8.4), the point (49.001, 8.401) comes o
 <details>
 <summary><b>The routing graph</b></summary>
 
-```mermaid
-flowchart LR
-    A["A<br/>50 m"] -->|"succeeding, 50"| B["B<br/>50 m"]
-    C["C<br/>50 m"] -->|"succeeding, 50"| D["D<br/>50 m"]
-    A <-->|"left and right, 10"| C
-    B <-->|"left and right, 10"| D
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lanelet2_routing-graph-dark.svg">
+  <img alt="The routing graph of the four lanelets, with distance costs" src="images/diagrams/lanelet2_routing-graph-light.svg">
+</picture>
 
-The routing graph turns the map into a graph in the computer science sense. Every lanelet is a vertex, and every move between lanelets is an edge. The diagram is the graph of the four lanelets in the figure above, with the cost of each edge under the default distance costs (next concept).
+The routing graph turns the map into a graph in the computer science sense. Every lanelet is a vertex, and every move between lanelets is an edge. The diagram is the graph of the four lanelets in the figure above, with the cost of each edge under the default distance costs (next concept). Lane changes go both ways, so each one is a pair of arrows.
 
 Lanelet2 knows these relations between lanelets.
 
@@ -130,12 +116,8 @@ In the graph above, A to D can go A, B, D or A, C, D. The first costs 50 + 10 = 
 <details>
 <summary><b>Shortest path, route and path</b></summary>
 
-```mermaid
-flowchart LR
-    s["start lanelet<br/>goal lanelet"] --> gr["getRoute(start, goal, costId)"]
-    gr --> route["Route<br/>every lanelet that leads to the goal,<br/>side lanes included"]
-    route --> sp["route.shortestPath()"]
-    sp --> path["LaneletPath<br/>ordered lanelets,<br/>may step sideways"]
+```text
+start and goal lanelets → getRoute(start, goal, costId) → Route → route.shortestPath() → LaneletPath
 ```
 
 The router uses Dijkstra's algorithm. It starts at the start lanelet with cost 0 and keeps a queue of lanelets ordered by the cheapest cost found so far. It always expands the cheapest one next, and stops when the goal comes out of the queue. Because costs are never negative, the first time it reaches the goal it has the cheapest path.

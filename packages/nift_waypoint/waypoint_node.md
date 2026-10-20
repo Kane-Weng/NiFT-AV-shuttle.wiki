@@ -10,17 +10,10 @@ Goals often sit off the road, for example in a parking spot or a garage. If the 
 
 ## Interfaces
 
-```mermaid
-flowchart LR
-    beacon["beacon_node"] -->|"/gnss/fix"| wp["waypoint_node"]
-    tfn["shuttle_tf_node"] -.->|"TF map → base_link"| wp
-    carla["CARLA bridge<br/>(simulation only)"] -->|"/ackermann_like_controller/odom"| wp
-    ui["RViz, web dashboard<br/>or command line"] -->|"/goal_pose<br/>/initialpose<br/>/force_offroad"| wp
-    osm[("Lanelet2 map<br/>.osm file")] -.->|"map_file"| wp
-    wp -->|"/planned_path<br/>(latched)"| ctrl["trajectory_controller"]
-    wp -->|"/lanelet_map_markers<br/>/navigation_waypoints<br/>/start_goal_markers"| rviz["RViz"]
-    wp -->|"/diagnostics"| diag["diagnostics tools"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-interfaces-dark.svg">
+  <img alt="waypoint_node takes a pose, a goal and a map and publishes a path" src="images/diagrams/waypoint_node-interfaces-light.svg">
+</picture>
 
 The node has three kinds of input. The shuttle's position comes from [[beacon_node]] as a GNSS fix, and its heading can come from the TF tree that [[shuttle_tf_node]] publishes. The goal and a few manual controls come from an operator. The map is a file read once at startup. The only output that drives the shuttle is `/planned_path`. The rest is for people, as RViz markers and a diagnostics status.
 
@@ -42,27 +35,14 @@ The node has three kinds of input. The shuttle's position comes from [[beacon_no
 
 ### The planning pipeline
 
-```mermaid
-flowchart TD
-    goal["/goal_pose arrives"] --> known{"start lanelet<br/>known?"}
-    known -->|no| pend["keep the goal as pending"]
-    known -->|yes| snap["snap goal to the<br/>nearest lanelet"]
-    snap --> far{"force_offroad, or goal farther than<br/>offroad_distance_threshold_m<br/>from that lanelet?"}
-    far -->|yes| off["direct Bezier curve<br/>start → goal"]
-    far -->|no| route["Lanelet2 route<br/>getRoute + shortestPath"]
-    route -->|no route| off
-    route -->|lanelets| center["join the centerlines,<br/>trim at start and goal"]
-    center --> legs["add entry and exit<br/>Bezier curves"]
-    legs --> thin["keep every Nth point"]
-    thin --> enough{"2 or more<br/>points?"}
-    off --> enough
-    enough -->|yes| pub["publish /planned_path"]
-    enough -->|no| empty["publish an empty path<br/>(controller stops)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-pipeline-dark.svg">
+  <img alt="Each goal is routed on the map, or joined by one direct curve when off the map" src="images/diagrams/waypoint_node-pipeline-light.svg">
+</picture>
 
 Every new goal runs through this pipeline once ([`_handle_goal`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L355-L402) and [`plan_and_publish`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L404-L461)).
 
-1. **Wait for a start.** Without a start lanelet the node can't plan. It stores the goal and plans as soon as a start arrives (see the next diagram).
+1. **Wait for a start.** Without a start lanelet the node can't plan. It stores the goal and plans as soon as a start arrives (see [Start and goal state](#start-and-goal-state)).
 2. **Snap the goal.** Lanelet2's `findNearest` returns the lanelet closest to the goal and the distance to it. The distance is 0 when the goal lies inside a lanelet.
 3. **Offroad check.** If `/force_offroad` is on, or the goal is more than `offroad_distance_threshold_m` (15 m) from the nearest lanelet, the map is skipped. The node builds one cubic Bezier curve that leaves the start along the shuttle's heading and arrives at the goal pointing straight away from the start.
 4. **Route.** Otherwise the routing graph finds the shortest chain of lanelets from the start lanelet to the goal lanelet. When both are the same lanelet the route is just that lanelet. If no route exists, the node falls back to the direct curve of step 3.
@@ -76,15 +56,10 @@ Every new goal runs through this pipeline once ([`_handle_goal`](https://github.
 
 ### Building the path from three parts
 
-```mermaid
-flowchart LR
-    s(("start")) --> entry["entry curve<br/>Bezier, skipped if < 0.5 m"]
-    entry --> first["first lanelet<br/>cut at the start's projection"]
-    first --> mid["middle lanelets<br/>full centerlines"]
-    mid --> last["last lanelet<br/>cut at the goal's projection"]
-    last --> exit["exit curve<br/>Bezier, skipped if < 0.5 m"]
-    exit --> g(("goal"))
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-parts-dark.svg">
+  <img alt="The path is an entry curve, the route and an exit curve" src="images/diagrams/waypoint_node-parts-light.svg">
+</picture>
 
 The shuttle is rarely exactly on a centerline, and the goal often isn't either. The three parts handle that ([`trajectory.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/trajectory.py#L19-L83)).
 
@@ -101,30 +76,10 @@ Two smaller cases are handled inside the centerline step. When the start and the
 
 ### One goal request, in order
 
-```mermaid
-sequenceDiagram
-    participant U as RViz or dashboard
-    participant N as waypoint_node
-    participant P as LaneletPlanner
-    participant G as Lanelet2 RoutingGraph
-    participant T as trajectory helpers
-    participant C as trajectory_controller
-    U->>N: /goal_pose
-    N->>N: findNearest(goal), offroad check
-    N->>P: find_feasible_lanelet_path(start, goal)
-    P->>G: getRoute(start, goal, cost 0)
-    G-->>P: Route
-    P->>G: route.shortestPath()
-    G-->>P: lanelets
-    P-->>N: lanelets
-    N->>P: build_path_points_abs(lanelets, start, goal)
-    P-->>N: trimmed centerline points
-    N->>T: build_entry_leg_abs, build_exit_leg_abs
-    T-->>N: Bezier points
-    N->>N: thin, convert to map frame
-    N->>C: /planned_path (transient local)
-    N->>U: /navigation_waypoints, /start_goal_markers
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-goal-dark.svg">
+  <img alt="One goal request, from /goal_pose to /planned_path" src="images/diagrams/waypoint_node-goal-light.svg">
+</picture>
 
 All of this runs inside the `/goal_pose` callback, so the node handles no other message until the path is out. Cost 0 selects the routing graph's first cost, which is distance (see [[Lanelet2 Routing]]). `LaneletPlanner` is a thin wrapper here. Its own A\* search is not part of this sequence (see [Known limitations](#known-limitations)).
 
@@ -132,16 +87,10 @@ The path is not replanned while the shuttle drives. A new path appears only when
 
 ### Start and goal state
 
-```mermaid
-stateDiagram-v2
-    [*] --> NoStart
-    NoStart --> GoalPending: goal arrives
-    NoStart --> Localized: fix, odom or initialpose snaps to a lanelet
-    GoalPending --> Planning: start snaps to a lanelet
-    Localized --> Localized: new fix moves the start
-    Localized --> Planning: goal arrives
-    Planning --> Localized: path published
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-state-dark.svg">
+  <img alt="Start and goal state of waypoint_node" src="images/diagrams/waypoint_node-state-light.svg">
+</picture>
 
 The node keeps one start and one goal. It starts in `NoStart`. A goal that arrives there is not lost. It waits in `GoalPending`, and the first start that snaps to a lanelet triggers the plan. Three inputs can set the start ([`fix_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L228-L262), [`odom_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L264-L315), [`initial_pose_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L317-L341)).
 
@@ -153,63 +102,37 @@ Once in `Localized`, new fixes keep moving the start, but they don't trigger a n
 
 ### Where the heading comes from
 
-```mermaid
-flowchart TD
-    odom["odometry message<br/>arrives"] --> h1["heading = odom yaw"]
-    h1 --> fixed{"any GNSS fix<br/>received yet?"}
-    fixed -->|yes| tf1{"TF map → base_link<br/>available?"}
-    tf1 -->|yes| h2["heading = TF yaw"]
-    tf1 -->|no| keep["keep the odom yaw"]
-    fixed -->|no| tf2{"TF map → base_link<br/>available?"}
-    tf2 -->|yes| s1["start and heading<br/>from TF"]
-    tf2 -->|no| s2["start from the<br/>odom pose"]
-    none["no odometry topic<br/>(real shuttle)"] --> zero["heading stays 0 rad<br/>(east)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-heading-dark.svg">
+  <img alt="The odometry callback sets the heading, and the start before the first fix" src="images/diagrams/waypoint_node-heading-light.svg">
+</picture>
 
 The heading only matters for the entry curve and the direct curve, which leave the start along it. The node reads it in exactly one place, the odometry callback. With odometry and a GNSS fix, it prefers the yaw of the `map → base_link` transform. Without a fix, the odometry message can also set the start. If no odometry message ever arrives, the heading keeps its initial value of 0, which points east. That is the case on the real shuttle today (see [Known limitations](#known-limitations)).
 
 ### Coordinates
 
-```mermaid
-flowchart LR
-    fix["/gnss/fix<br/>lat, lon"] --> proj["UtmProjector<br/>origin = map_origin_lat, map_origin_lon"]
-    osm["map .osm<br/>lat, lon"] --> proj
-    proj --> ll["Lanelet2 x, y<br/>metres from the origin"]
-    ll --> ct["CoordTransform<br/>to_display_xy"]
-    ct --> mapf["map frame<br/>/planned_path, markers"]
-    rv["/goal_pose, /initialpose<br/>map frame"] --> back["CoordTransform<br/>display_to_lanelet_xy"]
-    back --> ll
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-coordinates-dark.svg">
+  <img alt="GNSS, map and goal coordinates all meet in Lanelet2 x, y" src="images/diagrams/waypoint_node-coordinates-light.svg">
+</picture>
 
 The map file and the GNSS fix are both in latitude and longitude. A `UtmProjector` built from `map_origin_lat` and `map_origin_lon` turns both into flat metres. Lanelet2's projector already returns metres relative to the origin, so the origin is (0, 0) in `map`. [`CoordTransform`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/coord_transform.py#L24-L70) still subtracts the projected origin and an optional display offset. Both are zero today, so its conversions don't change the numbers. They are kept so a later shift between the map and the display frame needs no change in the node.
 
 > [!IMPORTANT]
 > `map_origin_lat` and `map_origin_lon` must match the origin that [[shuttle_tf_node]] uses for `map`. Otherwise the planned path and the shuttle's TF pose are offset from each other by the difference.
 
-The frame of an incoming goal or initial pose is not checked. Both are read as `map` coordinates.
+Goals and initial poses from RViz take the way back, through `display_to_lanelet_xy`. The frame of an incoming goal or initial pose is not checked. Both are read as `map` coordinates.
 
 ## Configuration
 
-The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml). The diagram shows the stage each group acts on.
+The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml). The diagram shows the pipeline stage each parameter acts on.
 
-```mermaid
-flowchart LR
-    load["Map load<br/>map_file<br/>map_origin_lat, map_origin_lon"] --> loc["Start tracking<br/>fix_topic, odom_topic"]
-    loc --> gate["Offroad check<br/>offroad_distance_threshold_m"]
-    gate -->|on the map| route["Lanelet2 route<br/>(no params)"]
-    gate -->|offroad| direct["Direct curve<br/>bridge_bezier_pts"]
-    route --> legs["Entry and exit curves<br/>bridge_bezier_pts"]
-    legs --> thin["Thinning<br/>path_downsample_stride"]
-    thin --> out["/planned_path"]
-    direct --> out
-    load --> viz["Map markers<br/>map_publish_period_s"]
-    astar["A* search, never called<br/>planning_min_turn_radius_margin<br/>curvature_check_point_step<br/>max_candidate_routes<br/>max_search_expansions<br/>allow_lane_changes_in_search"] -.- route
-    unused["read but never used<br/>relaxed_turn_radius_margin"]
-    classDef dead stroke-dasharray: 5 5
-    class astar,unused dead
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-config-dark.svg">
+  <img alt="The pipeline stage each parameter acts on" src="images/diagrams/waypoint_node-config-light.svg">
+</picture>
 
-The dashed boxes have no effect today. Their params are read and passed on, but nothing calls the code that uses them.
+`map_*` stands for `map_file`, `map_origin_lat` and `map_origin_lon`, and `*_topic` for `fix_topic` and `odom_topic`. `bridge_bezier_pts` also sets the direct curve. `map_publish_period_s` only acts on the map markers, so it is not in the diagram. The A\* parameters are left out too, because they have no effect today. They are read and passed on, but nothing calls the code that uses them.
 
 **Map and inputs**
 

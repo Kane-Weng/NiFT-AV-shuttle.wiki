@@ -27,21 +27,10 @@ A socket is the kernel's endpoint for network communication. A program creates o
 - **Type:** the style of communication. `SOCK_STREAM` is a reliable byte stream like TCP. `SOCK_DGRAM` sends separate messages like UDP. `SOCK_RAW` gives direct access to raw frames.
 - **Protocol:** the exact protocol inside that family.
 
-```mermaid
-sequenceDiagram
-    participant P as Program
-    participant K as Kernel
-    P->>K: socket(PF_CAN, SOCK_RAW, CAN_RAW)
-    K-->>P: file descriptor
-    P->>K: ioctl(SIOCGIFINDEX, "can0")
-    K-->>P: interface index
-    P->>K: bind(fd, index)
-    P->>K: setsockopt(filters, loopback, ...)
-    loop while running
-        P->>K: send() or read()
-    end
-    P->>K: close(fd)
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/socketcan-socket-calls-dark.svg">
+  <img alt="The system calls a program makes to use a raw CAN socket" src="images/diagrams/socketcan-socket-calls-light.svg">
+</picture>
 
 After creating the socket, the program calls `bind()` to attach it to an address. For an internet socket the address is an IP address and a port. For a CAN socket it's a network interface. The program then tunes the socket with `setsockopt()` and moves data with `send()` and `read()`.
 
@@ -61,30 +50,12 @@ An interface can be up or down. `ip link` lists the interfaces and their state, 
 
 SocketCAN is the CAN support built into the Linux kernel. It makes CAN look like any other network. Each CAN adapter becomes a network interface, such as `can0`. Programs open a socket in the `PF_CAN` family, and the `CAN_RAW` protocol gives them raw CAN frames. Before SocketCAN, each adapter maker shipped its own driver and its own programming interface, so code only worked with one brand of adapter. With SocketCAN, the same program works with any adapter that has a Linux driver, and several programs can share the bus at once. Kvaser's USB adapters, for example, use the `kvaser_usb` driver, which is part of the mainline kernel.
 
-```mermaid
-flowchart TB
-    subgraph user["User space"]
-        app1["program A"]
-        app2["program B, e.g. candump"]
-    end
-    subgraph kernel["Kernel"]
-        s1["CAN_RAW socket"]
-        s2["CAN_RAW socket"]
-        core["SocketCAN core"]
-        drv["adapter driver, interface can0"]
-    end
-    subgraph hw["Hardware"]
-        ad["USB-to-CAN adapter"] <--> bus["CAN bus"]
-    end
-    app1 <-->|"send() / read()"| s1
-    app2 <-->|"send() / read()"| s2
-    s1 <--> core
-    s2 <--> core
-    core <--> drv
-    drv <-->|USB| ad
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/socketcan-stack-dark.svg">
+  <img alt="Two programs share one CAN adapter through the kernel" src="images/diagrams/socketcan-stack-light.svg">
+</picture>
 
-A frame sent by program A goes from its socket to the CAN core, through the driver and the adapter, onto the bus. A frame arriving from the bus goes up the same way and is handed to every socket whose filter accepts it.
+Each program, here program A and `candump`, has its own socket. A frame sent by program A goes from its socket to the CAN core, through the driver and the adapter, onto the bus. A frame arriving from the bus goes up the same way and is handed to every socket whose filter accepts it.
 
 A raw CAN socket reads and writes `struct can_frame`.
 
@@ -94,15 +65,7 @@ A raw CAN socket reads and writes `struct can_frame`.
 | `can_dlc` | The number of data bytes, 0 to 8. Newer kernels call this field `len`. |
 | `data` | Up to 8 data bytes. |
 
-```mermaid
-packet-beta
-0: "EFF"
-1: "RTR"
-2: "ERR"
-3-31: "ID (11 bits standard, 29 bits extended)"
-```
-
-The picture shows `can_id` with its most significant bit first. A standard ID uses only the low 11 bits.
+In `can_id`, `CAN_EFF_FLAG` is bit 31, the most significant bit. `CAN_RTR_FLAG` is bit 30 and `CAN_ERR_FLAG` is bit 29. The ID fills the low 29 bits, and a standard ID uses only the low 11.
 
 CAN FD, the faster successor of classic CAN, uses `struct canfd_frame` with up to 64 data bytes.
 
@@ -134,14 +97,12 @@ sudo ip link set can0 down                         # stop it
 
 CAN controllers count transmit and receive errors. When the count climbs, a controller moves from error-active to error-passive, and finally to bus-off, where it stops sending entirely. This keeps a faulty node from jamming the bus.
 
-```mermaid
-stateDiagram-v2
-    [*] --> ErrorActive
-    ErrorActive --> ErrorPassive: error count above 127
-    ErrorPassive --> ErrorActive: error count back to 127 or less
-    ErrorPassive --> BusOff: transmit error count above 255
-    BusOff --> ErrorActive: restart (manual or restart-ms)
-```
+A controller turns error-passive when an error count goes above 127, and it returns to error-active once the count is back to 127 or less. It goes bus-off when the transmit error count goes above 255. A restart, by hand or through `restart-ms`, brings it back to error-active.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/socketcan-error-states-dark.svg">
+  <img alt="A CAN controller moves from error-active to error-passive to bus-off" src="images/diagrams/socketcan-error-states-light.svg">
+</picture>
 
 `ip -details link show` displays the current state. Adding `restart-ms 100` to the `ip link set` command makes the driver restart on its own after a bus-off.
 
@@ -152,18 +113,10 @@ stateDiagram-v2
 
 Linux can also create CAN interfaces with no hardware behind them, which is handy for testing.
 
-```mermaid
-flowchart LR
-    subgraph v["vcan: one virtual bus"]
-        a1["sender"] --> vc["vcan0"]
-        vc -->|"only through loopback"| a2["other sockets"]
-    end
-    subgraph x["vxcan: a virtual cable"]
-        b1["software under test"] <--> x0["vxcan0"]
-        x0 <--> x1["vxcan1"]
-        x1 <--> b2["candump / cansend<br/>playing the vehicle"]
-    end
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/socketcan-virtual-dark.svg">
+  <img alt="vcan is one virtual bus, vxcan is a virtual cable with two ends" src="images/diagrams/socketcan-virtual-light.svg">
+</picture>
 
 - **`vcan`** is a single virtual bus. A frame sent on it reaches the other sockets on the same computer through loopback. If the sender turns loopback off, the frame goes nowhere.
 - **`vxcan`** is a pair of interfaces connected like a cable. A frame sent on one end comes out of the other end. One side can play the vehicle while the other side runs the real software. A pair can also connect two network namespaces, such as a container and its host.
@@ -222,13 +175,10 @@ The filter string uses the same syntax as `candump`. Entries are separated by co
 <details>
 <summary><b>ros2_socketcan, the nodes</b></summary>
 
-```mermaid
-flowchart LR
-    pub["any node"] -->|"to_can_bus<br/>(can_msgs/Frame)"| snd["socket_can_sender_node"]
-    snd -->|"send()"| k["SocketCAN interface"]
-    k -->|"read()"| rcv["socket_can_receiver_node"]
-    rcv -->|"from_can_bus<br/>(can_msgs/Frame)"| sub["any node"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/socketcan-nodes-dark.svg">
+  <img alt="The sender node writes to_can_bus to the interface, the receiver node reads it back" src="images/diagrams/socketcan-nodes-light.svg">
+</picture>
 
 | Node | Topic | Main parameters (defaults) |
 |---|---|---|
@@ -239,17 +189,10 @@ The sender converts each incoming message into a `CanId` and calls `send()`. If 
 
 Both are lifecycle nodes, also called managed nodes.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Unconfigured
-    Unconfigured --> Inactive: configure (open the socket)
-    Inactive --> Active: activate (start moving frames)
-    Active --> Inactive: deactivate
-    Inactive --> Unconfigured: cleanup
-    Unconfigured --> Finalized: shutdown
-    Inactive --> Finalized: shutdown
-    Active --> Finalized: shutdown
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/socketcan-lifecycle-dark.svg">
+  <img alt="The lifecycle of a managed node" src="images/diagrams/socketcan-lifecycle-light.svg">
+</picture>
 
 A lifecycle node starts unconfigured, opens its resources in the configure step, and only does its job once it is activated. Here, configure opens the socket and activate starts moving frames. The launch file `socket_can_bridge.launch.xml` starts both nodes and steps them through configure and activate automatically.
 
@@ -260,15 +203,10 @@ A lifecycle node starts unconfigured, opens its resources in the configure step,
 
 The two failure cases behave differently, and the difference matters on a vehicle.
 
-```mermaid
-flowchart TD
-    start["configure"] --> idx{"interface exists?"}
-    idx -->|no| fail["ioctl(SIOCGIFINDEX) fails<br/>configure fails, nodes never activate"]
-    idx -->|yes| bind["socket binds, nodes activate"]
-    bind --> up{"interface up?"}
-    up -->|yes| ok["frames flow"]
-    up -->|no| down["every send fails with 'Network is down'<br/>logged once per second"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/socketcan-missing-or-down-dark.svg">
+  <img alt="A missing interface fails at startup, an interface that is down fails on every send" src="images/diagrams/socketcan-missing-or-down-light.svg">
+</picture>
 
 - **The interface is missing,** for example because the adapter is unplugged. `ioctl(SIOCGIFINDEX)` fails, so configure fails with `Failed to set CAN socket name via ioctl()`. The nodes never activate, and the problem is obvious at startup.
 - **The interface exists but is down,** for example because `ip link set can0 up` was forgotten after a reboot. The socket still binds, so the nodes start normally. Every send then fails with `Network is down`, which is only logged once per second. The software keeps running against a dead link.

@@ -6,22 +6,12 @@
 
 The stack is being published package by package. The vehicle constants, the CAN interface, the sensor nodes and the route planner are out. The controllers, the system launch and the CARLA simulation come later. Until then, each published node runs on its own, and you play its missing neighbours from the terminal.
 
-```mermaid
-flowchart LR
-    subgraph you["You, in a terminal"]
-        pubfix["ros2 topic pub<br/>/gnss/fix, /gnss/heading_deg"]
-        pubgoal["ros2 topic pub<br/>/initialpose, /goal_pose"]
-        py["python3<br/>create_command_frame()"]
-    end
-    pubfix --> tf[shuttle_tf_node]
-    tf -->|"TF map → base_link"| echo1(["tf2_echo"])
-    pubgoal --> wp[waypoint_node]
-    wp -->|"/planned_path"| echo2(["ros2 topic echo"])
-    py -->|"frame bytes"| cansend(["cansend vcan0"])
-    cansend --> candump(["candump vcan0"])
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/getting-started-tries-dark.svg">
+  <img alt="Three tries: GNSS to TF, route planning and CAN frames, each driven from a terminal" src="images/diagrams/getting-started-tries-light.svg">
+</picture>
 
-Each row is one of the tries below. The square boxes are our nodes, and the rounded boxes are standard ROS and Linux tools.
+Each row is one of the tries below. In the middle are our nodes, and around them are the tools you run. `ros2 topic pub` plays the missing neighbour, and `tf2_echo` or `ros2 topic echo` shows the result. The CAN row has no node yet. `create_command_frame()` builds the bytes in Python, and `cansend` and `candump` from `can-utils` put them on a virtual bus.
 
 ## Prerequisites
 

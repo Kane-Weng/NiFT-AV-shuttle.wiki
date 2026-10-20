@@ -11,14 +11,10 @@ A finite state machine (FSM) is always in exactly one of a fixed set of states. 
 
 The classic example is a coin-operated turnstile.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Locked
-    Locked --> Unlocked: coin
-    Unlocked --> Locked: push
-    Locked --> Locked: push
-    Unlocked --> Unlocked: coin
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/fsm-turnstile-dark.svg">
+  <img alt="A turnstile with two states, locked and unlocked" src="images/diagrams/fsm-turnstile-light.svg">
+</picture>
 
 The turnstile starts locked. A coin unlocks it. A push lets one person through and locks it again. Pushing a locked turnstile does nothing, and a second coin is simply kept. Four arrows describe every possible situation.
 
@@ -29,16 +25,10 @@ The turnstile starts locked. A coin unlocks it. A push lets one person through a
 
 FSMs come from digital logic design, where they describe sequential circuits. Every FSM has three parts.
 
-```mermaid
-flowchart LR
-    in["inputs"] --> ns["next-state logic"]
-    reg[("state register")] -->|"current state"| ns
-    ns -->|"next state"| reg
-    reg -->|"current state"| ol["output logic"]
-    in -.->|"Mealy only"| ol
-    ol --> out["outputs"]
-    clk["clock tick"] -.-> reg
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/fsm-parts-dark.svg">
+  <img alt="The three parts of an FSM: next-state logic, state register and output logic" src="images/diagrams/fsm-parts-light.svg">
+</picture>
 
 A state register holds the current state. On every clock tick, the next-state logic picks the next state from the current state and the inputs. The output logic sets the outputs. The register is the only memory. Everything else is a pure function of the state and the inputs.
 
@@ -65,13 +55,10 @@ In the diagram of the three parts, the dashed line from the inputs to the output
 
 An FSM fits software that must follow rules about order, like "stop before you change direction". The rule becomes a missing edge in the state diagram.
 
-```mermaid
-stateDiagram-v2
-    FORWARD --> STOP_THEN_REVERSE: target reverse
-    STOP_THEN_REVERSE --> REVERSE: stopped
-    REVERSE --> STOP_THEN_FORWARD: target forward
-    STOP_THEN_FORWARD --> FORWARD: stopped
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/fsm-missing-edge-dark.svg">
+  <img alt="There is no edge from FORWARD to REVERSE, so the machine must stop first" src="images/diagrams/fsm-missing-edge-light.svg">
+</picture>
 
 There is no arrow from `FORWARD` to `REVERSE`. However the inputs change, the machine has to pass through a stopping state first, and it can only leave that state once the stop condition is true. So the controller can't break the rule even if it asks to. This is easier to check than a set of scattered `if` statements, because a reviewer only has to look for the missing edge.
 
@@ -82,10 +69,10 @@ There is no arrow from `FORWARD` to `REVERSE`. However the inputs change, the ma
 
 Inputs such as speeds are noisy real numbers, while states are discrete. A transition like "the vehicle is stopped" needs a threshold. Testing `speed == 0` would almost never be true. A dead band treats every value within a small tolerance of zero as zero.
 
-```mermaid
-flowchart LR
-    neg["below −tol<br/>backward"] --- zero["−tol to +tol<br/>treated as zero"] --- pos["above +tol<br/>forward"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/fsm-dead-band-dark.svg">
+  <img alt="A dead band treats every speed close to zero as zero" src="images/diagrams/fsm-dead-band-light.svg">
+</picture>
 
 The tolerance should be larger than the sensor noise, so a standing vehicle doesn't flicker between "stopped" and "moving". It should also be small enough that "stopped" is safe to act on, for example before a gear change. Some designs go further and use hysteresis, with a different threshold to enter a state than to leave it.
 

@@ -20,30 +20,12 @@ It has two parts.
 
 ## Interfaces
 
-```mermaid
-flowchart LR
-    ctrl["trajectory_controller<br/>(later port)"]
-    subgraph dbw["dbw_interface"]
-        bridge["NiftVehicleBridge<br/>map_signals()"]
-        enc["create_command_frame()<br/>create_estop_frame()"]
-        dec["decode_command_frame()<br/>decode_estop_frame()"]
-    end
-    sender["socket_can_sender_node"]
-    ecu["CARLA virtual ECU<br/>(later port)"]
-    real["can0 → DBW ECU"]
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-interfaces-dark.svg">
+  <img alt="The controller calls the library and publishes frames, which the real or the virtual ECU receives" src="images/diagrams/dbw_interface-interfaces-light.svg">
+</picture>
 
-    ctrl -->|"u, target speed, measured speed"| bridge
-    bridge -->|"gear, brake, throttle"| ctrl
-    ctrl -->|"gear, brake, pedal, steering in degrees"| enc
-    enc -->|"can_msgs/Frame"| ctrl
-    ctrl -->|"/to_can_bus"| sender
-    sender --> real
-    ctrl -->|"/to_can_bus (simulation)"| ecu
-    ecu -->|"can_msgs/Frame"| dec
-    dec -->|"CommandFrame, bool"| ecu
-```
-
-The controller calls the bridge and then the encoder. It publishes the frame on `/to_can_bus`. On the real shuttle, `socket_can_sender_node` from ros2_socketcan writes the frame onto `can0`. In simulation, the virtual ECU takes the same frame and calls the decoders.
+The controller calls the bridge with `u`, the target speed and the measured speed. It passes the gear, brake and throttle it gets back to the encoder, together with its steering angle. It publishes the frame on `/to_can_bus`. On the real shuttle, `socket_can_sender_node` from ros2_socketcan writes the frame onto `can0`. In simulation, the virtual ECU takes the same frame and calls the decoders. The E-stop encoder and decoder work the same way, so the picture leaves them out.
 
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
@@ -72,24 +54,10 @@ print(hex(frame.id), list(frame.data))  # 0x101 [1, 0, 10, 226, 7, 0, 0, 0]
 
 ### One control cycle
 
-```mermaid
-sequenceDiagram
-    participant C as trajectory_controller
-    participant B as NiftVehicleBridge
-    participant E as can_interface
-    participant S as socket_can_sender_node
-    participant K as Kernel (can0)
-    participant D as DBW ECU
-    C->>B: map_signals(u, target_speed, current_speed)
-    B->>B: next state, then outputs
-    B-->>C: gear, brake, throttle
-    C->>E: create_command_frame(gear, brake, throttle, steering)
-    E->>E: validate, brake priority, pack bytes
-    E-->>C: can_msgs/Frame 0x101
-    C->>S: publish on /to_can_bus
-    S->>K: send()
-    K->>D: frame on the CAN bus
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-cycle-dark.svg">
+  <img alt="One control cycle, from the controller to the CAN bus" src="images/diagrams/dbw_interface-cycle-light.svg">
+</picture>
 
 Every 50 ms the controller runs this round trip once. The bridge first moves its state machine, then maps `u` to gear, brake and throttle for the new state. The controller passes those three values and its steering angle to the encoder. The encoder checks them, packs them into a frame and returns it. The controller publishes the frame, and ros2_socketcan carries it down to the wire. The [[SocketCAN]] page explains the kernel side of that last step.
 
@@ -103,15 +71,6 @@ The shuttle needs two frames. The constants sit at the top of [`can_interface.py
 | `0x100` | 1 | Emergency stop | 1 requests the E-stop, 0 means no E-stop |
 
 **The drive command `0x101`**
-
-```mermaid
-packet-beta
-0-7: "gear"
-8-15: "brake"
-16-23: "pedal"
-24-31: "steering low byte"
-32-39: "steering high byte"
-```
 
 | Byte | Field | Range | Meaning |
 |---|---|---|---|
@@ -145,11 +104,6 @@ So one step of the raw value is 0.01°, and 1500 is straight ahead. [`compute_st
 
 **The E-stop `0x100`**
 
-```mermaid
-packet-beta
-0-7: "enable (1 = E-stop, 0 = no E-stop)"
-```
-
 [`create_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L107-L124) writes one byte. The E-stop has its own frame, so a stop request never shares a frame with driving data. Its ID is one lower than the drive command, so it wins arbitration when both are sent at once.
 
 > [!IMPORTANT]
@@ -170,37 +124,21 @@ Both encoders return a `can_msgs/Frame`, the message type that ros2_socketcan se
 
 ### The encoder
 
-```mermaid
-flowchart TD
-    in["gear, brake, pedal, steering"] --> g{"gear is 0, 1 or 2?"}
-    g -->|no| gn["ERROR log, gear = NEUTRAL"] --> b
-    g -->|yes| b{"brake and pedal<br/>in 0 to 255?"}
-    b -->|no| bc["WARNING log, clip"] --> s
-    b -->|yes| s{"steering in ±15°?"}
-    s -->|no| sc["WARNING log, clip"] --> p
-    s -->|yes| p{"pedal > 0 and brake > 0?"}
-    p -->|yes| pz["ERROR log, pedal = 0"] --> pack
-    p -->|no| pack["pack bytes into frame 0x101"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-encoder-dark.svg">
+  <img alt="The encoder fixes bad values and applies brake priority before it packs the frame" src="images/diagrams/dbw_interface-encoder-light.svg">
+</picture>
 
 [`create_command_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L127-L174) checks every input before it builds the frame. An unknown gear becomes neutral. Values out of range are clipped. Each fix is logged with the caller's `state_label` in front, so the log shows which controller state sent the bad value. The last check is brake priority. If a command asks for pedal and brake at the same time, the brake wins and the pedal drops to 0. The ECU would reject such a frame anyway, so the encoder never sends one.
 
 ### The decoders
 
-```mermaid
-flowchart TD
-    f["can_msgs/Frame"] --> t{"standard data frame?<br/>(not extended, RTR or error)"}
-    t -->|no| err["raise ValueError"]
-    t -->|yes| id{"expected ID?"}
-    id -->|no| err
-    id -->|yes| dlc{"DLC long enough?"}
-    dlc -->|no| err
-    dlc -->|yes| gear{"gear byte 0, 1 or 2?<br/>(0x101 only)"}
-    gear -->|no| err
-    gear -->|yes| out["CommandFrame or bool"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-decoders-dark.svg">
+  <img alt="The decoders reject any frame that is not the kind they expect" src="images/diagrams/dbw_interface-decoders-light.svg">
+</picture>
 
-[`decode_command_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L187-L216) and [`decode_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L219-L228) are the inverse of the encoders. They first check that the frame is the kind they expect, and raise `ValueError` if it isn't. A longer DLC is fine. They return the values as they are on the wire. They don't clip and don't apply brake priority again, because a foreign sender may break the encoder's rules, and handling that is the receiver's job. The E-stop decoder treats any non-zero byte as a request.
+[`decode_command_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L187-L216) and [`decode_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L219-L228) are the inverse of the encoders. They first check that the frame is the kind they expect, and raise `ValueError` if it isn't. A data frame here means a standard frame that is not extended, not RTR and not an error frame. The gear check only applies to `0x101`. A longer DLC is fine. They return the values as they are on the wire. They don't clip and don't apply brake priority again, because a foreign sender may break the encoder's rules, and handling that is the receiver's job. The E-stop decoder treats any non-zero byte as a request.
 
 Steering comes back on the 0.01° grid. The encoder rounds the raw value down, so the decoded angle is never above the commanded one and at most 0.01° below it. For example, +0.004° decodes as 0° and −0.004° decodes as −0.01°.
 
@@ -211,24 +149,12 @@ Steering comes back on the 0.01° grid. The encoder rounds the raw value down, s
 - **Inputs:** the target speed from the planner, the measured speed, and the control effort `u` from the ADRC speed controller. `u` runs from −255 to 255 and is signed like the speed. Positive `u` pushes the shuttle forward and negative `u` pushes it backward.
 - **Outputs:** the gear, the brake level and the throttle (pedal) level.
 
-```mermaid
-stateDiagram-v2
-    [*] --> STANDBY
-    STANDBY --> FORWARD: target forward
-    STANDBY --> REVERSE: target backward
-    FORWARD --> BRAKING_TO_REVERSE: target backward
-    FORWARD --> STANDBY: target zero and stopped
-    BRAKING_TO_REVERSE --> REVERSE: stopped
-    BRAKING_TO_REVERSE --> FORWARD: target forward again
-    BRAKING_TO_REVERSE --> STANDBY: target zero and stopped
-    REVERSE --> BRAKING_TO_FORWARD: target forward
-    REVERSE --> STANDBY: target zero and stopped
-    BRAKING_TO_FORWARD --> FORWARD: stopped
-    BRAKING_TO_FORWARD --> REVERSE: target backward again
-    BRAKING_TO_FORWARD --> STANDBY: target zero and stopped
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-fsm-dark.svg">
+  <img alt="The vehicle bridge FSM: a change of direction always passes through a braking state" src="images/diagrams/dbw_interface-fsm-light.svg">
+</picture>
 
-The shuttle starts in `STANDBY`. A target speed in either direction sends it to `FORWARD` or `REVERSE`. From there, a target in the other direction doesn't flip the gear. It moves the bridge into a braking state that keeps the old gear and brakes. Only once the shuttle is stopped does the bridge enter the new direction. A target of zero returns to `STANDBY` once the shuttle is stopped.
+The shuttle starts in `STANDBY`. A target speed in either direction sends it to `FORWARD` or `REVERSE`. From there, a target in the other direction doesn't flip the gear. It moves the bridge into a braking state that keeps the old gear and brakes. Only once the shuttle is stopped does the bridge enter the new direction. A target of zero returns to `STANDBY` once the shuttle is stopped. The edges marked `zero, stopped` mean exactly that.
 
 | State | Meaning |
 |---|---|
@@ -240,17 +166,12 @@ The shuttle starts in `STANDBY`. A target speed in either direction sends it to 
 
 **One tick**
 
-```mermaid
-flowchart LR
-    in["u, target_speed,<br/>current_speed"] --> ns["next-state logic<br/>(if/elif chain)"]
-    reg[("self.state")] --> ns
-    ns --> reg
-    ns --> ol["output logic"]
-    in --> ol
-    ol --> out["gear, brake, throttle"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-tick-dark.svg">
+  <img alt="One tick: next-state logic, the state register and output logic" src="images/diagrams/dbw_interface-tick-light.svg">
+</picture>
 
-In each tick, [the code](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/vehicle_interface.py#L68-L151) first runs the next-state logic and then computes the outputs from the new state. `self.state` plays the role of the state register. The `if`/`elif` chain at the top of `map_signals` is the next-state logic, and the second half is the output logic. `reset()` puts the bridge back in `STANDBY`.
+In each tick, [the code](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/vehicle_interface.py#L68-L151) first runs the next-state logic and then computes the outputs from the new state. The inputs are `u`, `target_speed` and `current_speed`, and the outputs are the gear, the brake and the throttle. `self.state` plays the role of the state register. The `if`/`elif` chain at the top of `map_signals` is the next-state logic, and the second half is the output logic. `reset()` puts the bridge back in `STANDBY`.
 
 **Next-state logic.** "Target forward" means a target speed above the zero-speed tolerance of 0.1 m/s, and "target backward" means below −0.1 m/s. "Stopped" means the measured speed is within 0.1 m/s of zero. In every case the table doesn't list, the state stays the same. In the braking states, a change of mind by the planner is checked first.
 
@@ -286,43 +207,23 @@ The gear depends only on the state, as in a Moore machine. The throttle and the 
 
 ### From the topic to the wire
 
-```mermaid
-flowchart TB
-    subgraph user["User space"]
-        ctrl["trajectory_controller"] -->|"/to_can_bus (can_msgs/Frame)"| sender["socket_can_sender_node"]
-        recv["socket_can_receiver_node"] -->|"/from_can_bus"| sub["subscribers"]
-    end
-    subgraph kernel["Kernel"]
-        raw["CAN_RAW socket"] --> core["SocketCAN core"]
-        core --> drv["kvaser_usb driver, interface can0"]
-        drv --> core
-        core --> raw2["CAN_RAW socket"]
-    end
-    subgraph hw["Hardware"]
-        adapter["Kvaser USB-to-CAN adapter"] <--> bus["CAN bus, 500 kbit/s"] <--> ecu["Drive-by-wire ECU"]
-    end
-    sender -->|"send()"| raw
-    raw2 -->|"read()"| recv
-    drv <-->|USB| adapter
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-wire-dark.svg">
+  <img alt="A frame goes from the topic through the kernel and the adapter onto the bus" src="images/diagrams/dbw_interface-wire-light.svg">
+</picture>
 
-The controller publishes a `can_msgs/Frame` message. The sender node copies it into a `struct can_frame` and hands it to the kernel with `send()`. The kernel's CAN core passes it to the Kvaser driver, which sends it over USB to the adapter, and the adapter puts it on the bus. Frames from the ECU travel the same way back up to the receiver node, which publishes them on `/from_can_bus`.
+The controller publishes a `can_msgs/Frame` message. The sender node copies it into a `struct can_frame` and hands it to the kernel with `send()`. The kernel's CAN core passes it to the `kvaser_usb` driver behind `can0`, which sends it over USB to the adapter, and the adapter puts it on the bus. Frames from the ECU travel the same way back up to `socket_can_receiver_node`, which publishes them on `/from_can_bus`. The picture only shows the way down.
 
 The system launch file (in [[nift_bringup]], arrives in a later port) includes ros2_socketcan's `socket_can_bridge.launch.xml` with its defaults. So the sender writes to `can0` and keeps loopback off. No other program on the board computer sees the stack's own frames, and `candump can0` on that computer only shows frames from the other nodes on the bus.
 
 ## Configuration
 
-```mermaid
-flowchart LR
-    u["u, target speed,<br/>measured speed"] --> tr["FSM transitions<br/>zero_speed_tolerance"]
-    tr --> om["output mapping<br/>CAN_CMD_LIMIT, min brake 50"]
-    om --> enc["encoder checks<br/>brake and pedal 0 to 255,<br/>STEER_MAX_DEG"]
-    enc --> pk["byte packing<br/>STEER_FACTOR, STEER_OFFSET,<br/>CAN IDs, DLCs"]
-    pk --> br["ros2_socketcan bridge<br/>interface, loopback"]
-    br --> bus["can0<br/>bitrate"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-config-dark.svg">
+  <img alt="Where each setting acts, from the FSM to the bus" src="images/diagrams/dbw_interface-config-light.svg">
+</picture>
 
-Only one value is a constructor argument. Everything in the encoder comes from the vendor's DBC file and is a module constant, because changing it would break the wire format. The bridge and bus settings live outside this module.
+The diagram shows one setting per step, and the table lists them all. Only one value is a constructor argument. Everything in the encoder comes from the vendor's DBC file and is a module constant, because changing it would break the wire format. The bridge and bus settings live outside this module.
 
 | Group | Name | Value | Where | Effect |
 |---|---|---|---|---|

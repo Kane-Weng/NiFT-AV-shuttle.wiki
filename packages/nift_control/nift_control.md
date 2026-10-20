@@ -7,29 +7,14 @@
 
 ## Role in the stack
 
-```mermaid
-flowchart LR
-    wp["waypoint_node<br/>(nift_waypoint)"]
-    sens["beacon_node, lidar_node,<br/>shuttle_tf_node<br/>(nift_sensor)"]
-    subgraph ctl["nift_control"]
-        tc["trajectory_controller<br/>(later port)"]
-        dbw["dbw_interface<br/>(library)"]
-    end
-    snd["socket_can_sender_node<br/>(ros2_socketcan)"]
-    ecu["DBW ECU"]
-    sim["CARLA virtual ECU<br/>(later port)"]
-
-    wp -.->|"/planned_path"| tc
-    sens -.->|"pose (TF), speed, obstacles"| tc
-    tc -.->|"calls"| dbw
-    tc -.->|"/to_can_bus"| snd
-    snd -->|"can0"| ecu
-    tc -.->|"/to_can_bus"| sim
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/nift_control-role-dark.svg">
+  <img alt="nift_control sits between planning and sensing on one side and the vehicle on the other" src="images/diagrams/nift_control-role-light.svg">
+</picture>
 
 `nift_control` sits between planning and the vehicle. The trajectory controller takes the planned path from `waypoint_node` and the shuttle's pose, speed and obstacles from `nift_sensor`. It computes a steering angle and a speed command. It then calls `dbw_interface` to turn them into CAN frames, and publishes those frames on `/to_can_bus`. On the real shuttle, ros2_socketcan writes them onto the CAN bus. In simulation, a virtual ECU in the CARLA bridge decodes the same frames. [[System Architecture]] shows the whole stack.
 
-Only `dbw_interface` is in the public code today. The dashed edges touch code that arrives in a later port, the controller and the virtual ECU.
+Only `dbw_interface` is in the public code today. The dotted boxes mark code that arrives in a later port, the controller and the virtual ECU.
 
 ## Nodes
 

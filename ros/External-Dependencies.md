@@ -10,22 +10,12 @@ Our packages cover the autonomy logic, from a GNSS fix to a CAN frame. Everythin
 
 ### Where they plug in
 
-```mermaid
-flowchart LR
-    beacons(["2 RTK GNSS beacons"]) -->|"RTK positions"| octane(["Octane server"])
-    octane -->|"socket.io"| beacon[beacon_node]
-    lidarhw(["LiDAR + driver"]) -->|"/scan"| lidar[lidar_node]
-    cam(["camera driver"])
-    l2(["Lanelet2<br/>(apt)"]) -.-|"imported by"| tf[shuttle_tf_node]
-    l2 -.-|"imported by"| wp[waypoint_node]
-    ctrl[trajectory_controller] -->|"/to_can_bus"| sock(["ros2_socketcan<br/>(apt)"])
-    sock -->|"SocketCAN can0"| ecu(["drive-by-wire ECU"])
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/external-deps-plug-in-dark.svg">
+  <img alt="Where the drivers, servers and libraries from outside plug into our nodes" src="images/diagrams/external-deps-plug-in-light.svg">
+</picture>
 
-    classDef later fill:#eeeeee,stroke:#999999,stroke-dasharray: 5 5,color:#555555
-    class ctrl later
-```
-
-Rounded boxes are external. Square boxes are our nodes, and the grey dashed one isn't published yet. Solid arrows carry data, and dotted lines mean a library is imported. The camera driver has no arrow, because no published node uses images yet.
+Hexagons are external, and rectangles are our nodes. The grey dotted one isn't published yet. Thin arrows are ROS topics, thick arrows are links outside ROS, and the plain arrows from Lanelet2 mean the library is imported. The camera driver isn't drawn, because no published node uses images yet. The [[Reading the Diagrams]] page has the full key.
 
 Read the diagram from the edges inward.
 

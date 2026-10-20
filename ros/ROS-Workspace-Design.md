@@ -12,28 +12,21 @@ For the node graph itself, see [[System Architecture]]. To build and run the cod
 
 ### The repository is the workspace's `src/`
 
-```mermaid
-flowchart LR
-    repo["git clone<br/>NiFT-AV-shuttle"] -->|"cloned as"| src["~/nift_ws/src"]
-    src -->|"rosdep install<br/>pip install -r requirements.txt"| deps["system and Python<br/>dependencies"]
-    src -->|"colcon build"| install["~/nift_ws/install"]
-    install -->|"source install/setup.bash"| run["ros2 run · ros2 launch"]
-    src -->|"colcon test"| tests["lint and unit tests"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/workspace-design-build-dark.svg">
+  <img alt="The repository is cloned as src, then dependencies, build, test and run" src="images/diagrams/workspace-design-build-light.svg">
+</picture>
 
 The repository root holds the packages directly, with no wrapper folder. So the repository is cloned as the `src/` folder of a colcon workspace, and the [CI workflow](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/.github/workflows/ci.yml) checks it out the same way. `rosdep` installs everything that `package.xml` declares, and `pip` installs the few Python libraries that have no rosdep key. [[Getting Started]] walks through each step.
 
 ### How the packages are split
 
-```mermaid
-flowchart BT
-    bringup["nift_bringup<br/>shared constants, system launch"]
-    sensor["nift_sensor<br/>sensing and localization"]
-    waypoint["nift_waypoint<br/>planning"]
-    control["nift_control<br/>control and CAN"]
-    waypoint -->|exec_depend| bringup
-    control -->|exec_depend| bringup
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/workspace-design-packages-dark.svg">
+  <img alt="nift_waypoint and nift_control depend on nift_bringup, nothing depends on the others" src="images/diagrams/workspace-design-packages-light.svg">
+</picture>
+
+Each arrow is an `exec_depend` in the package's `package.xml`. `nift_sensor` depends on no other package of ours.
 
 The packages follow the stages of the pipeline. Each one owns one stage, and its name says which. All of them start with `nift_`, so they never clash with packages from ROS or other vendors.
 
@@ -46,30 +39,12 @@ The packages follow the stages of the pipeline. Each one owns one stage, and its
 
 Every package has the same layout. `nift_sensor` is the fullest example.
 
-```mermaid
-flowchart LR
-    subgraph source["nift_sensor/ (source)"]
-        pxml["package.xml"]
-        setup["setup.py"]
-        mod["nift_sensor/<br/>one .py per node"]
-        cfg["config/*.yaml"]
-        launch["launch/*.launch.py"]
-        test["test/"]
-    end
-    subgraph installed["install/nift_sensor/"]
-        exe["lib/nift_sensor/<br/>beacon_node · lidar_node · shuttle_tf_node"]
-        share["share/nift_sensor/<br/>config/ · launch/"]
-    end
-    pxml -->|"rosdep, colcon order"| installed
-    setup -->|"console_scripts"| exe
-    mod --> exe
-    setup -->|"data_files"| share
-    cfg --> share
-    launch --> share
-    test -->|"colcon test"| results["flake8 · pep257 · copyright"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/workspace-design-anatomy-dark.svg">
+  <img alt="The source files of nift_sensor and what colcon build installs from them" src="images/diagrams/workspace-design-anatomy-light.svg">
+</picture>
 
-The left side is what we write. The right side is what `colcon build` installs, and what `ros2 run` and `ros2 launch` find.
+The left side is what we write. The right side is what `colcon build` installs, and what `ros2 run` and `ros2 launch` find. The `console_scripts` in `setup.py` put one executable per node into `lib/nift_sensor/`. Its `data_files` copy `package.xml`, `config/` and `launch/` into `share/nift_sensor/`. The node modules go to Python's `site-packages`, and `test/` isn't installed.
 
 | File | What it does |
 |---|---|
@@ -93,23 +68,10 @@ Each node module also follows the same pattern.
 
 ### Constants, parameters and secrets
 
-```mermaid
-flowchart LR
-    subgraph constants["Vehicle constants"]
-        sc["ShuttleConfig<br/>(nift_bringup)"]
-    end
-    subgraph params["ROS parameters"]
-        yaml["config/*.yaml"]
-        cli["-p name:=value"]
-    end
-    subgraph secrets["Secrets and endpoints"]
-        env[".env file"]
-    end
-    sc -->|"import"| node["a node"]
-    yaml -->|"--params-file / launch"| node
-    cli --> node
-    env -->|"environment variables"| node
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/workspace-design-settings-dark.svg">
+  <img alt="A node gets constants, parameters and secrets from three places" src="images/diagrams/workspace-design-settings-light.svg">
+</picture>
 
 A node gets its settings from three places. Which one a value belongs to depends on who may change it.
 
@@ -125,19 +87,10 @@ Secrets never become parameters, because parameter files are committed and anyon
 
 ### How a parameter reaches a node
 
-```mermaid
-sequenceDiagram
-    participant Y as config/shuttle_tf.yaml
-    participant I as install/share/nift_sensor/config
-    participant L as shuttle_tf.launch.py
-    participant N as shuttle_tf_node
-    Y->>I: colcon build copies it (setup.py data_files)
-    L->>I: get_package_share_directory('nift_sensor')
-    L->>N: start the node with parameters=[yaml path]
-    N->>N: declare_parameter('gnss.offset_x', 1.041)
-    N->>N: get_parameter('gnss.offset_x')
-    Note over N: the YAML value if its top key matches the node name,<br/>otherwise the default from the code
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/workspace-design-params-dark.svg">
+  <img alt="How a parameter file reaches shuttle_tf_node" src="images/diagrams/workspace-design-params-light.svg">
+</picture>
 
 1. The YAML file lives in the package's `config/` folder. Its top key is the node's name, and the values sit under `ros__parameters`.
 2. `colcon build` installs it into the package's share folder, because `setup.py` lists `config/*.yaml` in `data_files`.
@@ -160,16 +113,12 @@ sequenceDiagram
 
 ### QoS choices
 
-```mermaid
-flowchart LR
-    beacon[beacon_node] -->|"/gnss/*<br/>sensor data: best effort, keep last 5"| tf[shuttle_tf_node]
-    beacon -->|"/gnss/fix<br/>sensor data"| wp[waypoint_node]
-    wp -->|"/planned_path<br/>reliable, transient local, depth 1"| ctrl["trajectory_controller<br/>(and any late subscriber)"]
-    drv(["LiDAR driver"]) -->|"/scan<br/>reliable, depth 2"| lidar[lidar_node]
-    lidar -->|"/obstacles<br/>reliable, depth 50"| ctrl
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/workspace-design-qos-dark.svg">
+  <img alt="The QoS profile of each topic between the nodes" src="images/diagrams/workspace-design-qos-light.svg">
+</picture>
 
-The QoS profile of a topic follows from what a lost or late message costs.
+Each arrow names the topic and its QoS profile from the table below. The QoS profile of a topic follows from what a lost or late message costs.
 
 | Profile | Topics | Why |
 |---|---|---|
@@ -196,14 +145,10 @@ So every simulated run tests the same code that drives the shuttle. [[System Arc
 
 ### Health reporting
 
-```mermaid
-flowchart LR
-    beacon[beacon_node] -->|"GNSS Interface"| diag["/diagnostics"]
-    tf[shuttle_tf_node] -->|"TF Bridge"| diag
-    lidar[lidar_node] -->|"Obstacle Detection"| diag
-    wp[waypoint_node] -->|"Lanelet2 Router"| diag
-    diag --> tools(["rqt_robot_monitor<br/>ros2 topic echo"])
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/workspace-design-health-dark.svg">
+  <img alt="Every node reports its health on /diagnostics" src="images/diagrams/workspace-design-health-light.svg">
+</picture>
 
 Every node creates a `diagnostic_updater.Updater`, sets a hardware ID and adds one named check ([`shuttle_tf_node.py` L78-L94](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L78-L94)). The updater publishes the result on `/diagnostics` about once a second, so one tool shows the health of the whole stack.
 

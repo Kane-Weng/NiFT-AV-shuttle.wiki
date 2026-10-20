@@ -10,14 +10,10 @@ The general algorithms (voxel grid, RANSAC, DBSCAN, convex hull, rigid transform
 
 ## Interfaces
 
-```mermaid
-flowchart LR
-    drv["LiDAR driver<br/>or simulator"] -->|"/scan"| node["lidar_node"]
-    urdf["robot_state_publisher"] -->|"/tf_static<br/>base_link → velodyne"| node
-    node -->|"/obstacles"| ctrl["trajectory_controller<br/>(safety filters)"]
-    node -.->|"/ground_points<br/>/nonground_points<br/>/front_points<br/>/roi_visual"| rviz["RViz"]
-    node -.->|"/diagnostics"| diag["diagnostics"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lidar_node-interfaces-dark.svg">
+  <img alt="lidar_node turns scans into obstacle polygons for the controller" src="images/diagrams/lidar_node-interfaces-light.svg">
+</picture>
 
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
@@ -36,24 +32,10 @@ The subscription keeps a queue of 2 scans, so a slow pipeline drops old scans in
 
 ### The pipeline
 
-```mermaid
-flowchart TD
-    scan["/scan"] --> read["Read x, y, z<br/>skip NaNs"]
-    read --> voxel["1 Voxel downsample"]
-    voxel --> ransac["2 RANSAC ground removal"]
-    ransac --> roi["3 ROI crop<br/>(LiDAR frame)"]
-    roi --> few{"Enough points<br/>to cluster?"}
-    few -->|no| clear["Publish empty polygon"]
-    few -->|yes| tf{"4 TF base_link → velodyne<br/>available?"}
-    tf -->|no| drop["Drop the scan<br/>log a warning"]
-    tf -->|yes| gate["5 Height gate<br/>(optional)"]
-    gate --> dbscan["6 DBSCAN in 2D"]
-    dbscan --> size["7 Size filter per cluster"]
-    size --> hull["8 Convex hull per cluster"]
-    hull --> any{"Any obstacle<br/>published?"}
-    any -->|yes| pub["9 One PolygonStamped<br/>per obstacle"]
-    any -->|no| clear
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lidar_node-pipeline-dark.svg">
+  <img alt="The nine steps of the pipeline, in four groups" src="images/diagrams/lidar_node-pipeline-light.svg">
+</picture>
 
 The whole pipeline runs inside the scan callback ([L261-L375](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L261-L375)). Each scan runs through these steps in order.
 
@@ -67,37 +49,32 @@ The whole pipeline runs inside the scan callback ([L261-L375](https://github.com
 8. **Outline.** Each remaining cluster becomes a convex hull ([`convex_hull_2d_scipy`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L112-L124)). Hulls with fewer than `min_hull_points` corners are skipped. If Qhull fails, for example on points in a line, the raw points are used instead.
 9. **Publish.** Each hull is published as its own `PolygonStamped` on `/obstacles`, in `base_link`, with the scan's timestamp ([L346-L369](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L346-L369)).
 
+Three checks can end a scan early, and each one ends it in a different way.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lidar_node-exits-dark.svg">
+  <img alt="Three checks decide whether a scan publishes polygons, an empty polygon or nothing" src="images/diagrams/lidar_node-exits-light.svg">
+</picture>
+
+If the crop leaves fewer than `min_cluster_size` points, the node publishes the empty polygon. If the TF lookup fails, it drops the scan, logs a warning and publishes nothing. If no cluster survives the size filter and the hull check, it publishes the empty polygon too.
+
 > [!NOTE]
 > Ground removal comes before the crop on purpose. RANSAC needs a large patch of road to find the plane, and the crop box would hide most of it.
 
 ### Correcting the tilt
 
-```mermaid
-flowchart LR
-    pts["Points in velodyne<br/>(tilted 15° down)"] -->|"lookup_transform<br/>(base_link, velodyne)"| q["Quaternion → 3×3 R"]
-    q --> apply["p' = R p + t<br/>for all points at once"]
-    apply --> flat["Points in base_link<br/>xy-plane level"]
+```text
+points in velodyne  →  R, t from lookup_transform  →  p' = R p + t  →  points in base_link
 ```
 
 The node looks up the latest `base_link → velodyne` transform for every scan. [`apply_transform_3d`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L127-L145) turns its quaternion into a rotation matrix and applies rotation and translation to the whole array in one product. Only after that does the node drop z. Doing it the other way round would place obstacles at the sensor's height about 3% too close (see [[Point Cloud Processing]]).
 
 ### The output contract
 
-```mermaid
-sequenceDiagram
-    participant L as lidar_node
-    participant C as trajectory_controller
-    Note over L: scan at t1, two obstacles
-    L->>C: polygon A (stamp t1)
-    L->>C: polygon B (stamp t1)
-    Note over C: obstacles = {A, B}
-    Note over L: scan at t2, one obstacle
-    L->>C: polygon C (stamp t2)
-    Note over C: new stamp, obstacles = {C}
-    Note over L: scan at t3, nothing ahead
-    L->>C: empty polygon (stamp t3)
-    Note over C: obstacles = {}
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lidar_node-contract-dark.svg">
+  <img alt="Polygons that share a stamp form one scan, and an empty polygon clears them" src="images/diagrams/lidar_node-contract-light.svg">
+</picture>
 
 Every scan produces at least one message on `/obstacles`, unless the TF lookup fails. A scan with obstacles publishes one polygon per obstacle, all with the scan's timestamp. A scan with no obstacles publishes a single empty polygon ([`_publish_clear`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L377-L383)). The trajectory controller adds up the polygons that share a timestamp, replaces them all when a new timestamp arrives, and clears them on an empty polygon.
 
@@ -109,19 +86,6 @@ Every scan produces at least one message on `/obstacles`, unless the TF lookup f
 The node declares every parameter with a code default ([L157-L184](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L157-L184)). [`config/perception.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_sensor/config/perception.yaml) overrides most of them for the real shuttle. The file is keyed by the node name `lidar_node`, so it applies only when the node runs under that name. The system launch in [[nift_bringup]] (published later) starts it that way. Started with a plain `ros2 run`, the node is called `LidarObstacleNode`, and the file is ignored unless the name is remapped as shown under Running and testing.
 
 Each group of parameters acts on one stage of the pipeline.
-
-```mermaid
-flowchart LR
-    io["Topics and frame<br/>input_topic, lidar_frame"] -.-> s1
-    s1["Voxel"] --> s2["RANSAC"] --> s3["ROI crop"] --> s4["TF"] --> s5["Height gate"] --> s6["DBSCAN"] --> s7["Size filter"] --> s8["Hull"]
-    p1["voxel_size"] -.-> s1
-    p2["ransac_*"] -.-> s2
-    p3["roi.*"] -.-> s3
-    p5["min_obstacle_height<br/>base_link_height"] -.-> s5
-    p6["dbscan_*"] -.-> s6
-    p7["min/max_cluster_size"] -.-> s7
-    p8["min_hull_points"] -.-> s8
-```
 
 | Group | Parameter | `perception.yaml` | Code default | Effect |
 |---|---|---|---|---|
@@ -146,18 +110,12 @@ Lower `dbscan_min_points` and `min_cluster_size` values catch smaller objects, b
 
 ## Failure modes and health
 
-```mermaid
-stateDiagram-v2
-    state "WARN<br/>Waiting for initial PointCloud data" as Waiting
-    state "OK<br/>Processing normal" as OK
-    state "ERROR<br/>PointCloud STALE" as Stale
-    [*] --> Waiting
-    Waiting --> OK: first scan
-    OK --> Stale: no scan for 2 s
-    Stale --> OK: scan arrives
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/lidar_node-health-dark.svg">
+  <img alt="Diagnostics states of Obstacle Detection: waiting, OK and stale" src="images/diagrams/lidar_node-health-light.svg">
+</picture>
 
-The node reports its health through ROS diagnostics under the name `Obstacle Detection` ([L240-L259](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L240-L259)). It warns while it waits for the first scan, and it reports an error when no scan has arrived for more than 2 seconds. Each report also carries `Last Obstacle Count`.
+The node reports its health through ROS diagnostics under the name `Obstacle Detection` ([L240-L259](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/lidar_node.py#L240-L259)). It warns with `Waiting for initial PointCloud data` until the first scan arrives. Then it reports OK with `Processing normal`. When no scan has arrived for more than 2 seconds, it reports the error `PointCloud STALE`. Each report also carries `Last Obstacle Count`.
 
 | Problem | What the node does | What you see |
 |---|---|---|

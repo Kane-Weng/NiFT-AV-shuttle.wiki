@@ -12,16 +12,10 @@ GNSS, RTK, the two-antenna heading and socket.io are explained in [[GNSS RTK]]. 
 
 ## Interfaces
 
-```mermaid
-flowchart LR
-    env[".env<br/>MCITY_OCTANE_*"] -.-> node
-    oct["Octane server<br/>(or the CARLA emulator)"] -->|"socket.io<br/>beacon_update, v2x_BSM"| node["beacon_node"]
-    node -->|"/gnss/fix"| tf["shuttle_tf_node"]
-    node -->|"/gnss/fix"| wp["waypoint_node"]
-    node -->|"/gnss/heading_deg"| tf
-    node -->|"/gnss/vel"| ctrl["trajectory_controller"]
-    node -.->|"/diagnostics"| diag["diagnostics"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-interfaces-dark.svg">
+  <img alt="beacon_node reads Octane and publishes position, heading and speed" src="images/diagrams/beacon_node-interfaces-light.svg">
+</picture>
 
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
@@ -37,41 +31,17 @@ All three `/gnss/*` topics use the sensor data QoS profile, which is best effort
 
 The node has two halves that share one dictionary. The socket.io client runs in its own thread and stores the newest update per beacon. A 50 Hz ROS timer reads that dictionary and publishes. A lock keeps the two from touching the dictionary at the same time.
 
-```mermaid
-flowchart LR
-    subgraph sio ["socket.io thread"]
-        ev["beacon_update<br/>v2x_BSM"] --> handle["_handle_payload"]
-    end
-    subgraph ros ["ROS executor"]
-        timer["50 Hz timer"] --> pubL["_publish_latest<br/>stale gate"]
-        pubL --> pubG["_publish_gnss"]
-    end
-    latest[("latest_by_id<br/>front, rear")]
-    handle -->|"write under lock"| latest
-    latest -->|"read under lock"| pubL
-    pubG --> topics["/gnss/fix<br/>/gnss/heading_deg<br/>/gnss/vel"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-threads-dark.svg">
+  <img alt="Two threads share the latest beacon records under a lock" src="images/diagrams/beacon_node-threads-light.svg">
+</picture>
 
 ### Connecting to Octane
 
-```mermaid
-sequenceDiagram
-    participant B as beacon_node
-    participant O as Octane server
-    B->>O: connect to the /octane namespace
-    B->>O: auth (API key)
-    O-->>B: auth_ok
-    B->>O: join channel "beacon"
-    B->>O: join channel "v2x_obu_parsed"
-    loop live updates
-        O-->>B: beacon_update / v2x_BSM
-    end
-    Note over B,O: connection drops
-    B->>O: reconnect after 1 s, then longer gaps
-    B->>O: auth (API key)
-    O-->>B: auth_ok
-    B->>O: join both channels again
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-octane-dark.svg">
+  <img alt="Connecting, authenticating and reconnecting to Octane" src="images/diagrams/beacon_node-octane-light.svg">
+</picture>
 
 At startup the node loads its settings from `.env`, then connects with a `socketio.Client` ([L187-L214](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L187-L214)). The `connect` handler sends `auth` with the API key. The `auth_ok` handler joins the two data channels. Two more handlers pass every `beacon_update` and `v2x_BSM` event to `_handle_payload`.
 
@@ -79,19 +49,10 @@ When the connection drops, the client keeps trying to reconnect with no limit, s
 
 ### Filtering and normalizing
 
-```mermaid
-flowchart TD
-    ev["Event payload"] --> norm{"Has state.dynamics?"}
-    norm -->|yes| a["Schema A<br/>Octane beacon format"]
-    norm -->|no| b["Schema B<br/>flat J2735 BSM"]
-    a --> rec["Common record<br/>id, ts, lat, lon, alt, elev, speed, heading"]
-    b --> rec
-    rec --> ours{"id is the front<br/>or rear beacon?"}
-    ours -->|no| skip["Ignore"]
-    ours -->|yes| same{"Same ts as the<br/>stored record?"}
-    same -->|yes| keep["Store, keep the old<br/>receive time"]
-    same -->|no| fresh["Store, receive time = now"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-filter-dark.svg">
+  <img alt="Each event is normalized to one record, filtered by beacon ID and stored" src="images/diagrams/beacon_node-filter-light.svg">
+</picture>
 
 Octane sends updates for every tracked beacon, and the node keeps only the two IDs from its configuration. The updates come in two formats, and [`normalize`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L75-L110) converts both into one common record with an ID, a timestamp, latitude, longitude, elevation, speed and heading.
 
@@ -104,20 +65,10 @@ Every update carries an `updated` timestamp. If an update repeats the timestamp 
 
 ### Publishing
 
-```mermaid
-flowchart TD
-    tick["Timer tick, every 20 ms"] --> both{"Both beacons<br/>seen at least once?"}
-    both -->|no| wait["Publish nothing"]
-    both -->|yes| stale{"Either beacon older<br/>than gnss_timeout_s?"}
-    stale -->|yes| gate["Publish nothing<br/>(stale gate)"]
-    stale -->|no| ll{"lat and lon present<br/>on both?"}
-    ll -->|no| wait
-    ll -->|yes| fix["/gnss/fix<br/>front antenna"]
-    fix --> head["/gnss/heading_deg<br/>rear → front"]
-    head --> spd{"Speed in the<br/>front update?"}
-    spd -->|yes| vel["/gnss/vel"]
-    spd -->|no| done["Done"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-publish-dark.svg">
+  <img alt="Each 20 ms tick publishes only when both beacons are fresh" src="images/diagrams/beacon_node-publish-light.svg">
+</picture>
 
 A 50 Hz timer publishes the latest pair of positions ([`_publish_latest`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L235-L274) and [`_publish_gnss`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L280-L320)). It publishes only once both beacons have reported at least once.
 
@@ -131,16 +82,10 @@ A 50 Hz timer publishes the latest pair of positions ([`_publish_latest`](https:
 
 ### The stale gate
 
-```mermaid
-stateDiagram-v2
-    state "Waiting<br/>publish nothing" as Waiting
-    state "Fresh<br/>publish at 50 Hz" as Fresh
-    state "Stale<br/>publish nothing" as Stale
-    [*] --> Waiting
-    Waiting --> Fresh: both beacons reported
-    Fresh --> Stale: a beacon silent for gnss_timeout_s
-    Stale --> Fresh: both beacons report again
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-stale-gate-dark.svg">
+  <img alt="The stale gate: waiting, fresh and stale" src="images/diagrams/beacon_node-stale-gate-light.svg">
+</picture>
 
 If Octane stops sending new positions, the timer would keep republishing the last ones at 50 Hz. Downstream, a frozen position would look exactly like a healthy one. The stale gate prevents that ([L243-L255](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L243-L255)). When either beacon has gone `gnss_timeout_s` (0.5 s by default) without a new position, the node stops publishing all three topics. It starts again as soon as both beacons report a new position.
 
@@ -155,14 +100,10 @@ The node has no separate simulation mode. The CARLA simulation, which will be pu
 
 ## Configuration
 
-```mermaid
-flowchart LR
-    key["MCITY_OCTANE_KEY"] -.-> auth
-    srv["MCITY_OCTANE_SERVER<br/>MCITY_OCTANE_NAMESPACE"] -.-> conn
-    ids["MCITY_FRONT_BEACON_ID<br/>MCITY_REAR_BEACON_ID"] -.-> filt
-    to["gnss_timeout_s"] -.-> gate
-    conn["Connect"] --> auth["auth / join"] --> filt["Filter by ID"] --> gate["Stale gate"] --> pub["Publish"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-config-dark.svg">
+  <img alt="Where each setting acts on the pipeline" src="images/diagrams/beacon_node-config-light.svg">
+</picture>
 
 The connection settings come from environment variables, which act on the connection and the ID filter. They usually come from a `.env` file, which the node finds by searching upward from its own folder, falling back to the current directory ([L163-L185](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L163-L185)). [`.env_example`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_sensor/.env_example) lists every variable with an empty value. The one ROS parameter acts on the stale gate.
 
@@ -180,18 +121,10 @@ The connection settings come from environment variables, which act on the connec
 
 ## Failure modes and health
 
-```mermaid
-stateDiagram-v2
-    state "ERROR<br/>DISCONNECTED from Server" as Disc
-    state "OK<br/>Connected to RTK Server" as OK
-    state "ERROR<br/>Connected, but beacon data STALE" as Stale
-    [*] --> Disc
-    Disc --> OK: socket connected
-    OK --> Stale: stale gate closes
-    Stale --> OK: stale gate opens
-    OK --> Disc: socket drops
-    Stale --> Disc: socket drops
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/beacon_node-health-dark.svg">
+  <img alt="Diagnostics states of the GNSS interface" src="images/diagrams/beacon_node-health-light.svg">
+</picture>
 
 The node reports its health through ROS diagnostics under the name `GNSS Interface`, with hardware ID `gnss_beacon` ([L326-L334](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L326-L334)).
 

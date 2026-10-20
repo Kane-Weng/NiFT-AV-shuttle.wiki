@@ -44,15 +44,10 @@ Only the handle length $h$ is left to choose. A common choice is a fixed fractio
 <details>
 <summary><b>De Casteljau's construction</b></summary>
 
-```mermaid
-flowchart LR
-    P0 & P1 --> Q0["Q0"]
-    P1 & P2 --> Q1["Q1"]
-    P2 & P3 --> Q2["Q2"]
-    Q0 & Q1 --> R0["R0"]
-    Q1 & Q2 --> R1["R1"]
-    R0 & R1 --> B["B(t)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/bezier_smoothing-de-casteljau-dark.svg">
+  <img alt="De Casteljau's construction, three rounds of interpolation down to B(t)" src="images/diagrams/bezier_smoothing-de-casteljau-light.svg">
+</picture>
 
 There is a way to find a point on the curve with a ruler alone. Pick a value of $t$. On each of the three control polygon edges, mark the point a fraction $t$ of the way along it. That gives $Q_0$, $Q_1$ and $Q_2$. Repeat on the two edges between them to get $R_0$ and $R_1$, and once more between those. The last point is $B(t)$. Each arrow pair in the diagram is one such linear interpolation, $(1-t)\,A + t\,B$.
 
@@ -132,13 +127,10 @@ A Bezier curve whose end handle points along the next segment gives $G^1$. It gi
 
 A controller needs a list of points, so the curve must be sampled. The easy way is equal steps in $t$. Equal steps in $t$ are not equal steps in distance, though. The points bunch up where the curve turns and spread out where it is straight. In the handle length figure the blue dots show this. With legs of 10 m, the gaps between the 8 samples run from 3.3 m at the ends down to 1.4 m in the corner.
 
-```mermaid
-flowchart LR
-    curve["curve B(t)"] --> dense["dense samples<br/>in t"]
-    dense --> arc["cumulative<br/>arc length"]
-    arc --> even["points every Δs<br/>by interpolation"]
-    dense --> thin["thinning<br/>every Nth point"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/bezier_smoothing-sampling-dark.svg">
+  <img alt="From the curve to path points, by resampling or by thinning" src="images/diagrams/bezier_smoothing-sampling-light.svg">
+</picture>
 
 Two ways to get from there to the final list are common.
 

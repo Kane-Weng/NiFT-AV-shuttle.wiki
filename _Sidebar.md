@@ -5,6 +5,7 @@
 **Overview**
 - [[System Architecture]]
 - [[Getting Started]]
+- [[Reading the Diagrams]]
 
 **ROS**
 - [[ROS Workspace Design]]
