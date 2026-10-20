@@ -2,14 +2,14 @@
 
 > The library that turns controller outputs into the shuttle's drive-by-wire CAN frames, behind a state machine that never lets the shuttle change direction while it rolls. Package: [[nift_control]]. Code: [nift_control/dbw_interface](https://github.com/Kane-Weng/NiFT-AV-shuttle/tree/main/nift_control/nift_control/dbw_interface)
 
-`dbw_interface` is a Python module, not a node. The trajectory controller uses its bridge and encoders, and the CARLA virtual ECU uses its decoders. Both arrive in a later port.
+`dbw_interface` is a Python module, not a node. [[trajectory_controller]] and [[longitudinal_test]] use its bridge and encoders. The CAN wire format itself (IDs, byte layout, steering encoding, `Gear` and the decoders) lives in [[nift_common]] as `nift_common.can_protocol`, and `dbw_interface` re-exports it, so the CARLA virtual ECU ([[carla_bridge_node]]) decodes frames with the same code without depending on `nift_control`.
 
 ## 1. Functionality
 
 The controller produces a steering angle and a control effort `u` for the speed. The shuttle's drive-by-wire ECU wants a gear, a brake level, a pedal level and a steering value, packed into a CAN frame. `dbw_interface` does this translation in two parts.
 
 - **The vehicle bridge** (`NiftVehicleBridge` in [`vehicle_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/vehicle_interface.py)) turns `u` into gear, brake and throttle. Its state machine never shifts into reverse while the shuttle still rolls forward.
-- **The encoders and decoders** ([`can_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/can_interface.py)) pack these values into `can_msgs/Frame` messages and unpack them again. This is the only code in the stack that knows the shuttle's wire format.
+- **The encoders** ([`can_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/can_interface.py)) check these values and pack them into `can_msgs/Frame` messages. The byte layout and the decoders come from [`can_protocol.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_common/nift_common/can_protocol.py) in [[nift_common]], the only place in the stack that defines the shuttle's wire format.
 
 ## 2. Interfaces
 
@@ -37,7 +37,7 @@ The controller calls the bridge with `u`, the target speed and the measured spee
 | out | return of `decode_estop_frame` | bool | same | True when the E-stop is requested |
 | topic | `/to_can_bus` (published by the caller) | `can_msgs/Frame` | 20 Hz for `0x101` | Where the frames go. ros2_socketcan's sender subscribes to it |
 
-The package's [`__init__.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/__init__.py) exports all of these, plus the `Gear` and `VehicleMode` enums.
+The package's [`__init__.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/__init__.py) exports all of these, plus the `Gear` and `VehicleMode` enums. The two decoders and `Gear` are re-exported from `nift_common.can_protocol`.
 
 </details>
 
@@ -61,18 +61,19 @@ Every 50 ms the controller runs this round trip once. The bridge first moves its
 
 ### 3.2 The CAN frames
 
-The shuttle needs [two frames](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L78-L92).
+The shuttle takes [two frames](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_common/nift_common/can_protocol.py) and answers the drive command with a third.
 
 | ID | DLC | Purpose | Bytes |
 |---|---|---|---|
 | `0x101` | 5 | Drive command | gear, brake, pedal, steering low byte, steering high byte |
 | `0x100` | 1 | Emergency stop | 1 requests the E-stop, 0 means no E-stop |
+| `0x301` | 5 | Acknowledgement from the ECU | the same layout as `0x101`. [[longitudinal_test]] reads its steering bytes |
 
 In `0x101`, the gear is 0 (neutral), 1 (forward) or 2 (reverse). Brake and pedal run from 0 to 255. Steering is in steps of 0.01°, with 1500 straight ahead.
 
-$$
-raw = \lfloor 100\,\delta + 1500 \rfloor, \qquad \delta \in [-15°, +15°] \;\Rightarrow\; raw \in [0, 3000]
-$$
+```math
+raw = \mathrm{round}(100\,\delta + 1500), \qquad \delta \in [-15°, +15°] \;\Rightarrow\; raw \in [0, 3000]
+```
 
 > [!IMPORTANT]
 > **Low byte first.** The shuttle reads the steering value in Intel order (little-endian). We confirmed this by driving the real shuttle.
@@ -80,7 +81,7 @@ $$
 <details>
 <summary>Steering values on the wire, the DBC mismatch and the ROS message fields</summary>
 
-[`compute_steering`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L98-L104) clips the angle to ±15° and splits the value into two bytes.
+[`compute_steering`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_common/nift_common/can_protocol.py) clips the angle to ±15°, rounds it to the 0.01° grid and splits the value into two bytes.
 
 | Angle | Raw value | Hex | On the wire (byte 3, byte 4) |
 |---:|---:|---:|---|
@@ -107,7 +108,7 @@ Both encoders return a `can_msgs/Frame`, the message type that ros2_socketcan se
 
 </details>
 
-The E-stop ([`create_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L107-L124)) has its own frame, so it never shares a frame with driving data. Its lower ID wins arbitration.
+The E-stop ([`create_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/can_interface.py)) has its own frame, so it never shares a frame with driving data. Its lower ID wins arbitration.
 
 > [!IMPORTANT]
 > Only a power cycle clears an engaged E-stop. Sending 0 on `0x100` doesn't release it, so no software bug can release it by accident.
@@ -119,7 +120,7 @@ The E-stop ([`create_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/
   <img alt="The encoder fixes bad values and applies brake priority before it packs the frame" src="images/diagrams/dbw_interface-encoder-light.svg">
 </picture>
 
-[`create_command_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L127-L174) checks every input before it builds the frame. An unknown gear becomes neutral, and brake, pedal or steering out of range is clipped. Each fix is logged with the caller's `state_label` in front, so the log shows which controller state sent the bad value. The last check is brake priority. If a command asks for pedal and brake at once, the pedal drops to 0. The ECU would reject such a frame anyway.
+[`create_command_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/can_interface.py) checks every input before it builds the frame. An unknown gear becomes neutral, and brake, pedal or steering out of range is clipped. The steering check allows a tiny float slack (`STEER_TOL_DEG`, 1e-6°), because the controller clips to full lock in radians and 0.2618 rad in degrees is 14.999999999999998°. Without the slack, every full-lock frame would log a warning. Each fix is logged with the caller's `state_label` in front, so the log shows which controller state sent the bad value. The last check is brake priority. If a command asks for pedal and brake at once, the pedal drops to 0. The ECU would reject such a frame anyway.
 
 ### 3.4 The decoders
 
@@ -128,20 +129,20 @@ The E-stop ([`create_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/
   <img alt="The decoders reject any frame that is not the kind they expect" src="images/diagrams/dbw_interface-decoders-light.svg">
 </picture>
 
-[`decode_command_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L187-L216) and [`decode_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/can_interface.py#L219-L228) are the inverse of the encoders. They raise `ValueError` for a frame that isn't a standard data frame with the expected ID and a long enough DLC. A longer DLC is fine. They return the values as they are on the wire, without clipping or brake priority, because a foreign sender may break the encoder's rules and handling that is the receiver's job.
+[`decode_command_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_common/nift_common/can_protocol.py) and [`decode_estop_frame`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_common/nift_common/can_protocol.py), in [[nift_common]], are the inverse of the encoders. They raise `ValueError` for a frame that isn't a standard data frame with the expected ID and a long enough DLC. A longer DLC is fine. They return the values as they are on the wire, without clipping or brake priority, because a foreign sender may break the encoder's rules and handling that is the receiver's job.
 
 <details>
 <summary>Decoder details</summary>
 
-A data frame here means a standard frame that is not extended, not RTR and not an error frame. The gear check only applies to `0x101`. The E-stop decoder treats any non-zero byte as a request.
+A data frame here means a standard frame that is not extended, not RTR and not an error frame. The gear check only applies to `0x101`, and to `0x301` when the caller passes `can_id=CAN_ID_ACK`. The E-stop decoder treats any non-zero byte as a request.
 
-Steering comes back on the 0.01° grid. The encoder rounds the raw value down, so the decoded angle is never above the commanded one and at most 0.01° below it. For example, +0.004° decodes as 0° and −0.004° decodes as −0.01°.
+Steering comes back on the 0.01° grid. The encoder rounds to the nearest step, so the decoded angle is within ±0.005° of the command, and every grid angle comes back exactly. For example, ±0.004° decodes as 0° and +0.006° as +0.01°. An exact half step rounds to the even value (12.345° gives 2734).
 
 </details>
 
 ### 3.5 The vehicle bridge FSM
 
-[`NiftVehicleBridge`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/vehicle_interface.py#L61-L154) is a finite state machine (see [[Finite State Machines]]), ticked by `map_signals` once per control cycle. Its inputs are the target speed, the measured speed and `u` from the ADRC speed controller, which runs from −255 to 255 and is signed like the speed.
+[`NiftVehicleBridge`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/vehicle_interface.py) is a finite state machine (see [[Finite State Machines]]), ticked by `map_signals` once per control cycle. Its inputs are the target speed, the measured speed and `u` from the ADRC speed controller, which runs from −255 to 255 and is signed like the speed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/dbw_interface-fsm-dark.svg">
@@ -155,7 +156,7 @@ A target in the other direction doesn't flip the gear. It moves the bridge into 
   <img alt="One tick: next-state logic, the state register and output logic" src="images/diagrams/dbw_interface-tick-light.svg">
 </picture>
 
-In each tick, [the code](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/nift_control/dbw_interface/vehicle_interface.py#L68-L151) first picks the next state and then computes the outputs from the new state, clipped to 255. `reset()` puts the bridge back in `STANDBY`.
+In each tick, [`map_signals`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/nift_control/dbw_interface/vehicle_interface.py) first picks the next state and then computes the outputs from the new state, clipped to 255. `reset()` puts the bridge back in `STANDBY`.
 
 | State | Gear | Throttle | Brake |
 |---|---|---|---|
@@ -177,9 +178,9 @@ The gear depends only on the state, as in a Moore machine. The throttle and the 
   <img alt="A frame goes from the topic through the kernel and the adapter onto the bus" src="images/diagrams/dbw_interface-wire-light.svg">
 </picture>
 
-The sender node hands each frame to the kernel with `send()`, and the `kvaser_usb` driver behind `can0` passes it over USB to the adapter. Frames from the ECU travel back up to `socket_can_receiver_node` on `/from_can_bus`. The [[SocketCAN]] page explains the kernel side.
+The sender node hands each frame to the kernel with `send()`, and the `kvaser_usb` driver behind `can0` passes it over USB to the adapter ([[Kvaser CAN Adapter]]). Frames from the ECU travel back up to `socket_can_receiver_node` on `/from_can_bus`. The [[SocketCAN]] page explains the kernel side.
 
-The system launch file (in [[nift_bringup]], later port) starts ros2_socketcan's `socket_can_bridge.launch.xml` with its defaults. So loopback stays off, and `candump can0` on the board computer only shows the other nodes' frames.
+The system launch in [[nift_bringup]] starts ros2_socketcan's `socket_can_bridge.launch.xml` with its defaults. So loopback stays off, and `candump can0` on the board computer only shows the other nodes' frames.
 
 ## 4. Configuration
 
@@ -190,21 +191,23 @@ The system launch file (in [[nift_bringup]], later port) starts ros2_socketcan's
 
 <sub>One setting per step. The table lists them all.</sub>
 
-Only `zero_speed_tolerance` (0.1 m/s) is a constructor argument. Everything in the encoder comes from the vendor's DBC file and is a module constant, because changing it would break the wire format. The bridge and bus settings live outside this module.
+Only `zero_speed_tolerance` (0.1 m/s) is a constructor argument. The controller passes it from `adrc_params.yaml`. The wire constants come from the vendor's DBC file and live in [`can_protocol.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_common/nift_common/can_protocol.py) in [[nift_common]], because changing one would break the wire format. The bridge and bus settings live outside this module.
 
 <details>
-<summary>All 11 settings</summary>
+<summary>All 13 settings</summary>
 
 | Group | Name | Value | Where | Effect |
 |---|---|---|---|---|
 | FSM transitions | `zero_speed_tolerance` | 0.1 m/s | `NiftVehicleBridge(zero_speed_tolerance=0.1)` | Speeds within this band count as zero, for both the target and the "stopped" check |
-| Output mapping | `CAN_CMD_LIMIT` | 255 | `vehicle_interface.py` | Upper clip for throttle and brake |
+| Output mapping | `CAN_CMD_MAX` | 255 | `nift_common.can_protocol` | Upper clip for throttle and brake |
 | Output mapping | minimum brake | 50 | hard-coded in `map_signals` | Brake floor in `STANDBY` and both braking states |
-| Encoder checks | brake and pedal range | 0 to 255 | `create_command_frame` | Values outside are clipped with a warning |
-| Encoder checks | `STEER_MAX_DEG` | 15 | `can_interface.py` | Steering clip in degrees. Matches `max_steering_angle` (0.2618 rad) in [[nift_bringup]] |
-| Byte packing | `STEER_FACTOR`, `STEER_OFFSET` | 100, 1500 | `can_interface.py` | $raw = 100\,\delta + 1500$ |
-| Byte packing | `CAN_ID_COMMAND`, `DLC_COMMAND` | `0x101`, 5 | `can_interface.py` | Drive command frame |
-| Byte packing | `CAN_ID_ESTOP`, `DLC_ESTOP` | `0x100`, 1 | `can_interface.py` | E-stop frame |
+| Encoder checks | brake and pedal range | 0 to `CAN_CMD_MAX` | `create_command_frame` | Values outside are clipped with a warning |
+| Encoder checks | `STEER_MAX_DEG` | 15 | `nift_common.can_protocol` | Steering clip in degrees, taken from `max_steering_deg` in `ShuttleConfig` ([[nift_common]]) |
+| Encoder checks | `STEER_TOL_DEG` | 1e-6 | `can_interface.py` | Float slack on the steering range check |
+| Byte packing | `STEER_FACTOR`, `STEER_OFFSET` | 100, 1500 | `nift_common.can_protocol` | $`raw = \mathrm{round}(100\,\delta + 1500)`$ |
+| Byte packing | `CAN_ID_COMMAND`, `DLC_COMMAND` | `0x101`, 5 | `nift_common.can_protocol` | Drive command frame |
+| Byte packing | `CAN_ID_ESTOP`, `DLC_ESTOP` | `0x100`, 1 | `nift_common.can_protocol` | E-stop frame |
+| Byte packing | `CAN_ID_ACK` | `0x301` | `nift_common.can_protocol` | The ECU's acknowledgement of `0x101` |
 | ros2_socketcan bridge | `interface` | `can0` | launch argument | The SocketCAN interface the sender writes to |
 | ros2_socketcan bridge | `enable_frame_loopback` | false | launch argument | Whether the stack's own frames are visible locally |
 | CAN bus | bitrate | 500000 | `ip link set can0 ... bitrate` | Must match the shuttle's bus |
@@ -244,18 +247,19 @@ The encoder never sends a bad command. It fixes the value and logs it. An unknow
 colcon test --packages-select nift_control && colcon test-result --verbose
 ```
 
-[`test_can_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/test/test_can_interface.py) pins the wire format with golden bytes, encode and decode round trips, the full steering range, brake priority and malformed frames. The bridge FSM has no unit test yet.
+[`test_can_interface.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_control/test/test_can_interface.py) pins the wire format with golden bytes, encode and decode round trips, the full steering range, brake priority and malformed frames. [[nift_common]] tests `can_protocol` on its own as well. The bridge FSM has no unit test yet.
 
 <details>
-<summary>All five test groups</summary>
+<summary>All six test groups</summary>
 
 | Test | What it checks |
 |---|---|
-| [Golden bytes](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/test/test_can_interface.py#L29-L48) | Frames match fixed bytes captured from the encoder before the decoders existed, so the encoder and the decoder can't drift together unnoticed |
-| [Gear, brake and pedal round trip](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/test/test_can_interface.py#L51-L59) | Every gear with edge values of brake and pedal survives encode and decode |
-| [Steering round trip](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/test/test_can_interface.py#L62-L90) | A sweep of the full range on the 0.01° grid and 5000 random angles. The decoded angle is never above the command and at most 0.01° below. Angles past ±15° saturate |
-| [Brake priority and raw decoding](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/test/test_can_interface.py#L93-L108) | Brake priority survives a round trip. The decoder reports a foreign frame unfiltered and accepts a longer DLC |
-| [Malformed frames](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_control/test/test_can_interface.py#L111-L137) | Both decoders raise `ValueError` for a wrong ID, short DLC, extended, RTR or error frame, or an unknown gear |
+| Golden bytes | Frames match fixed bytes, including the DBC's worked example (+5.18° gives `E2 07`) and full lock in radians, so the encoder and the decoder can't drift together unnoticed |
+| Gear, brake and pedal round trip | Every gear with edge values of brake and pedal survives encode and decode |
+| Steering round trip | Every angle on the 0.01° grid comes back exactly, 5000 random angles come back within 0.005°, rounding goes to the nearest step, and angles past ±15° saturate |
+| Steering warnings | Full lock in radians passes without a warning, a real out-of-range angle warns and is clipped |
+| Brake priority and raw decoding | Brake priority survives a round trip. The decoder reports a foreign frame unfiltered and accepts a longer DLC |
+| Malformed frames | Both decoders raise `ValueError` for a wrong ID, short DLC, extended, RTR or error frame, or an unknown gear |
 
 </details>
 

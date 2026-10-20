@@ -9,7 +9,7 @@
   <img alt="waypoint_node plans between sensing and control" src="images/diagrams/nift_waypoint-role-light.svg">
 </picture>
 
-The package sits between sensing and control. [[beacon_node]] reports where the shuttle is, and [[shuttle_tf_node]] turns that into the `map → base_link` transform. An operator picks a goal in RViz or the web dashboard. `waypoint_node` plans a path from the shuttle to the goal once, and the trajectory controller in `nift_control` follows it. The node also sends markers back to RViz, so the operator sees the map and the route. The controller isn't published in this repository yet, so it is drawn grey and dashed.
+The package sits between sensing and control. [[beacon_node]] reports where the shuttle is, and [[shuttle_tf_node]] turns that into the `map → base_link` transform. An operator picks a goal in RViz or the web dashboard. `waypoint_node` plans a path from the shuttle to the goal once, and [[trajectory_controller]] in [[nift_control]] follows it. The node also sends markers back to RViz, so the operator sees the map and the route.
 
 The package was written by Kane Weng and Chun Ho (Jimmy) Wang.
 
@@ -41,7 +41,7 @@ The node keeps ROS code in one file and puts the maths in small helper modules, 
 
 ## 3. Launch files
 
-The package has no launch file of its own. On the shuttle, the system bringup in [[nift_bringup]] starts `waypoint_node` with the shuttle's map and map origin. That launch file isn't published yet. To run the node alone, use `ros2 run` as shown on [waypoint_node](waypoint_node#6-running-and-testing).
+The package has no launch file of its own. The system bringup in [[nift_bringup]] starts `waypoint_node` with a map from the installed `maps/` folder (its `map_file` launch argument) and the map origin. To run the node alone, use `ros2 run` as shown on [waypoint_node](waypoint_node#6-running-and-testing).
 
 ## 4. Configuration
 
@@ -52,14 +52,14 @@ The package has no launch file of its own. On the shuttle, the system bringup in
 
 [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml) feeds `waypoint_node`. It installs to `share/nift_waypoint/config/`. [The node page](waypoint_node#4-configuration) shows which pipeline stage each parameter acts on.
 
-Two shared values come from `shuttle_config.py` in [[nift_bringup]], the wheelbase (2.082 m) and the maximum steering angle (0.2618 rad, about 15°). The node turns them into the shuttle's minimum turning radius, about 7.8 m. Only the A\* search uses that radius so far.
+Shared values come from [[nift_common]]. `ShuttleConfig` gives the shuttle's minimum turning radius, about 7.77 m from the wheelbase (2.082 m) and the maximum steering angle (about 15°). Only the A\* search uses that radius so far. It also gives `base_link_height`, so the RViz markers lie on the road. `site.py` gives the default map origin, `map_origin_lat` and `map_origin_lon`, at the test track where the shuttle drives. The origin must match the one [[shuttle_tf_node]] uses, or the path and the shuttle's pose won't line up. Both read the same file, so they agree unless a launch file overrides one of them.
+
+The repository's [`maps/`](https://github.com/Kane-Weng/NiFT-AV-shuttle/tree/main/maps) folder holds one map, `lanelet2_odr2024.osm`, with 507 lanelets. We generated it from the 2024 OpenDRIVE road description of the public digital twin of the test track ([mcity/mcity-digital-twin](https://github.com/mcity/mcity-digital-twin)). It is MIT licensed, and its notice is in [`maps/README.md`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/maps/README.md). `setup.py` installs every `maps/lanelet2*.osm` into `share/nift_waypoint/maps/`. The bringup uses this map by default, on the shuttle and in simulation.
 
 > [!IMPORTANT]
-> The map is not part of this repository. `map_file` is empty in the YAML and must be set at launch. Any Lanelet2 map works. Lanelet2's own example map, installed by the `lanelet2` packages, is enough to try the node.
+> `map_file` is empty in the YAML and has no default in the node, so it must be set at launch. The node can't know which map fits the run, so the launch file picks it ([[nift_bringup]] defaults to `lanelet2_odr2024.osm`). Any Lanelet2 map works, for example Lanelet2's own example map, installed by the `lanelet2` packages.
 
-The defaults for `map_origin_lat` and `map_origin_lon` point at the Mcity test track, where the shuttle drives. They must match the origin that [[shuttle_tf_node]] uses, or the path and the shuttle's pose won't line up.
-
-The package depends on Lanelet2 from apt (`ros-humble-lanelet2`), `tf2_ros`, `diagnostic_updater` and [[nift_bringup]]. `rosdep install` picks them up from `package.xml`.
+The package depends on Lanelet2 from apt (`ros-humble-lanelet2`), `tf2_ros`, `diagnostic_updater` and [[nift_common]]. `rosdep install` picks them up from `package.xml`.
 
 ## 5. Tests
 

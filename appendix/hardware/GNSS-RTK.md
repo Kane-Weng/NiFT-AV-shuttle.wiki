@@ -1,6 +1,6 @@
 # GNSS RTK
 
-> How satellites, a base station and two antennas give a vehicle its position to a few centimetres and its heading, and how a server like Octane streams that data. Used by: [[beacon_node]]
+> How satellites, a base station and two antennas give a vehicle its position to a few centimetres and its heading, and how a server like Octane streams that data. Used by: [[beacon_node]], [[localization_node]]
 
 To travel anywhere, a traveller first has to know where they are. The same holds for an autonomous vehicle. It needs its global position, its heading and its speed, both to plan a route toward a goal and to follow it. Satellite navigation gives the position. RTK corrections make it precise enough for a lane. A second antenna gives the heading.
 
@@ -18,13 +18,13 @@ A receiver on its own is accurate to a few metres. With RTK corrections the posi
 
 A Global Navigation Satellite System (GNSS) uses satellites to provide global position and time. GPS is the best known one. Galileo, GLONASS and BeiDou are others, and most modern receivers use several of them at once.
 
-Each satellite regularly broadcasts its own position and the time. A receiver picks up the signals of several satellites. For each one, it recovers the transmitted information and measures how long the signal took to arrive. The travel time, multiplied by the speed of light, gives the distance to that satellite. This distance is called a pseudorange, because the receiver's own clock is not exact and adds the same unknown error $\delta t$ to every measurement.
+Each satellite regularly broadcasts its own position and the time. A receiver picks up the signals of several satellites. For each one, it recovers the transmitted information and measures how long the signal took to arrive. The travel time, multiplied by the speed of light, gives the distance to that satellite. This distance is called a pseudorange, because the receiver's own clock is not exact and adds the same unknown error $`\delta t`$ to every measurement.
 
-$$
+```math
 \rho_i = \lVert \mathbf{s}_i - \mathbf{r} \rVert + c\,\delta t
-$$
+```
 
-Here $\mathbf{s}_i$ is the position of satellite $i$, $\mathbf{r}$ is the receiver's position and $c$ is the speed of light. There are four unknowns, the three coordinates of $\mathbf{r}$ and the clock error $\delta t$. So the receiver needs at least four satellites to solve for its position.
+Here $`\mathbf{s}_i`$ is the position of satellite $`i`$, $`\mathbf{r}`$ is the receiver's position and $`c`$ is the speed of light. There are four unknowns, the three coordinates of $`\mathbf{r}`$ and the clock error $`\delta t`$. So the receiver needs at least four satellites to solve for its position.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/gnss_rtk-pseudorange-dark.svg">
@@ -69,26 +69,26 @@ The corrections reach the rover over a radio link or over the internet. Accuracy
 
 One antenna tells where the vehicle is, but not which way it faces. Two antennas on the vehicle's centre line solve that. The vector from the rear antenna to the front antenna points where the vehicle faces.
 
-Over the short distance between the antennas, the Earth is flat enough to treat latitude and longitude differences as distances on a plane. With $\varphi$ for latitude, $\lambda$ for longitude (both in radians), $\bar\varphi$ for the mean latitude of the two antennas and $R = 6371$ km for the Earth's radius, the offset from rear to front is
+Over the short distance between the antennas, the Earth is flat enough to treat latitude and longitude differences as distances on a plane. With $`\varphi`$ for latitude, $`\lambda`$ for longitude (both in radians), $`\bar\varphi`$ for the mean latitude of the two antennas and $`R = 6371`$ km for the Earth's radius, the offset from rear to front is
 
-$$
+```math
 \Delta x = (\lambda_f - \lambda_r)\cos\bar\varphi \cdot R, \qquad \Delta y = (\varphi_f - \varphi_r) \cdot R
-$$
+```
 
-with $\Delta x$ pointing east and $\Delta y$ pointing north. The compass heading is then
+with $`\Delta x`$ pointing east and $`\Delta y`$ pointing north. The compass heading is then
 
-$$
+```math
 \psi = \operatorname{atan2}(\Delta x, \Delta y)
-$$
+```
 
-shifted into the range 0° to 360°. The arguments are in the order $(\Delta x, \Delta y)$ on purpose. That makes 0° point north and 90° point east, like a compass. The usual math order $(\Delta y, \Delta x)$ would give an angle measured from east instead.
+shifted into the range 0° to 360°. The arguments are in the order $`(\Delta x, \Delta y)`$ on purpose. That makes 0° point north and 90° point east, like a compass. The usual math order $`(\Delta y, \Delta x)`$ would give an angle measured from east instead.
 
 This method has two big advantages over a heading taken from motion, also called course over ground.
 
 - It works while the vehicle stands still. Course over ground needs the vehicle to move, and it gets noisy at low speed.
 - It shows the way the body points, even when the vehicle reverses.
 
-The heading is only as good as the two positions. With antennas $L$ apart and a position error $\sigma$ on each, the heading error is roughly $\sqrt{2}\,\sigma / L$ radians. With antennas 2 m apart and 1 cm of error on each, that is about 0.4°. A longer baseline gives a better heading.
+The heading is only as good as the two positions. With antennas $`L`$ apart and a position error $`\sigma`$ on each, the heading error is roughly $`\sqrt{2}\,\sigma / L`$ radians. With antennas 2 m apart and 1 cm of error on each, that is about 0.4°. A longer baseline gives a better heading.
 
 </details>
 
@@ -101,7 +101,7 @@ GNSS reports positions as latitude, longitude and height on the WGS-84 model of 
 - **Longitude** is the angle east (positive) or west (negative) of the prime meridian through Greenwich, from −180° to 180°. Mcity, in Michigan, sits near 42.3° N and 83.7° W, so its longitude is negative.
 - **Height** is measured above the ellipsoid. The elevation on a map is measured above mean sea level instead, and the two can differ by tens of metres.
 
-Degrees are angles, not distances. One degree of latitude is always about 111 km. One degree of longitude is about 111 km at the equator, but the meridians meet at the poles, so it shrinks with the cosine of the latitude. At Mcity it is about 82 km. That is why the heading formula above multiplies the longitude difference by $\cos\bar\varphi$.
+Degrees are angles, not distances. One degree of latitude is always about 111 km. One degree of longitude is about 111 km at the equator, but the meridians meet at the poles, so it shrinks with the cosine of the latitude. At Mcity it is about 82 km. That is why the heading formula above multiplies the longitude difference by $`\cos\bar\varphi`$.
 
 | Step | North–south distance | East–west distance at Mcity |
 |---|---|---|
@@ -166,9 +166,11 @@ A few choices we made are worth knowing.
 
 - The heading comes from the two antennas with the flat-Earth formula above, so it is valid while the shuttle stands still.
 - Octane doesn't tell us whether a fix is RTK fixed or float, so every fix is marked as a plain fix with unknown covariance.
+- Octane reports the speed in knots, which we measured on the shuttle. `beacon_node` converts it to m/s before it publishes `/gnss/vel`.
+- Octane relays faster than the receivers measure, so many deliveries repeat a position. `beacon_node` checks every delivery and drops late, stuck and inconsistent positions before they reach the pose.
 - An outage shows up as silence on `/gnss/*`, never as a frozen position.
 
-[[shuttle_tf_node]] then projects the front antenna position onto the flat map and moves it back to the centre of the shuttle. The details are on those two node pages.
+[[shuttle_tf_node]] then projects the front antenna position onto the flat map and moves it back to the centre of the shuttle. [[localization_node]] instead fuses both antennas in a filter that predicts the pose to now and bridges short gaps. The details are on those node pages.
 
 ## 3. References
 

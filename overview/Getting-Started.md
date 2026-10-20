@@ -1,25 +1,34 @@
 # Getting Started
 
-> Build the published packages, run their tests, and try each piece on its own. Code: [repository root](https://github.com/Kane-Weng/NiFT-AV-shuttle)
+> Build the stack, run its tests, and drive the shuttle in simulation on a laptop, in CARLA or on the real vehicle. Code: [repository root](https://github.com/Kane-Weng/NiFT-AV-shuttle)
 
-## 1. What you can run today
-
-The stack is being published package by package. The vehicle constants, the CAN interface, the sensor nodes and the route planner are out. The controllers, the system launch and the CARLA simulation come later. Until then, each published node runs on its own, and you play its missing neighbours from the terminal.
+## 1. Three ways to drive
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/getting-started-tries-dark.svg">
-  <img alt="Three tries: GNSS to TF, route planning and CAN frames, each driven from a terminal" src="images/diagrams/getting-started-tries-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/getting-started-paths-dark.svg">
+  <img alt="Build once, pick a vehicle with a profile, then drive from RViz or the browser" src="images/diagrams/getting-started-paths-light.svg">
 </picture>
 
-<sub>Each row is one of the tries below. Our nodes sit in the middle, and the tools you run sit around them.</sub>
+<sub>Every path starts with the same build and the same launch file. Only the profile changes.</sub>
 
-`ros2 topic pub` plays the missing neighbour, and `tf2_echo` or `ros2 topic echo` shows the result. The CAN row has no node yet, so Python builds the bytes and `can-utils` puts them on a virtual bus.
+The whole stack starts from one launch file, `system.launch.py` in [[nift_bringup]], and a **profile** says what runs. All three paths use the same autonomy nodes. Only the vehicle side changes.
+
+| Profile | Vehicle | Needs |
+|---|---|---|
+| `sim_kinematic` | [[kinematic_sim_node]], a speed model and a bicycle model | Nothing beyond the build. No GPU, no LiDAR, so no obstacle detection |
+| `sim` | [[carla_bridge_node]] in a CARLA world of the test track | A CARLA 0.9.15 server and an NVIDIA GPU with at least 6 GB |
+| `shuttle` | the real shuttle | The shuttle, its CAN link, access to the GNSS server and a Lanelet2 map of your site |
+
+Start with `sim_kinematic`. It runs the full chain, from GNSS to CAN frames, in a few seconds on any laptop.
 
 ## 2. Prerequisites
 
-- Ubuntu 22.04 with [ROS 2 Humble](https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html). The desktop install includes RViz, which the planner demo can use.
+- Ubuntu 22.04 with [ROS 2 Humble](https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html), the desktop install, which includes RViz.
 - `rosdep`, `colcon` and `pip` (`python3-rosdep`, `python3-colcon-common-extensions`, `python3-pip`).
-- For the CAN try only, `can-utils` and the `vcan` kernel module.
+- For the web dashboard only, Node.js 20 or newer.
+- For CARLA only, Docker with the NVIDIA Container Toolkit. [[Docker and GPU]] explains the setup.
+
+The shuttle's onboard computer runs a newer Ubuntu and keeps ROS 2 Humble in a container. [[Docker and GPU]] explains that setup, which works on any machine without Ubuntu 22.04.
 
 ## 3. Build
 
@@ -29,13 +38,13 @@ The repository is the `src/` folder of a colcon workspace (see [[ROS Workspace D
 mkdir -p ~/nift_ws && cd ~/nift_ws
 git clone https://github.com/Kane-Weng/NiFT-AV-shuttle.git src
 rosdep install --from-paths src --ignore-src --rosdistro humble -y
-pip3 install -r src/nift_sensor/requirements.txt
+pip3 install -r src/nift_sensor/requirements.txt -r src/nift_simulation/nift_carla/requirements.txt
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install
 source install/setup.bash
 ```
 
-`rosdep` installs the ROS and system dependencies from each `package.xml`, including Lanelet2 and Open3D. `pip` installs the socket.io client that `beacon_node` needs, which has no rosdep key. CI runs the same steps.
+`rosdep` installs the ROS and system dependencies from each `package.xml`, among them Lanelet2, Open3D, `ros2_socketcan` and the rosbridge server. `pip` installs the few Python libraries with no rosdep key: the socket.io client of `beacon_node` and the web server of the simulator's GNSS emulator. CI runs the same steps. [[External Dependencies]] lists everything.
 
 > [!TIP]
 > Every new terminal needs `source ~/nift_ws/install/setup.bash` before it can find our packages.
@@ -48,26 +57,79 @@ colcon test
 colcon test-result --verbose
 ```
 
-At commit `ff3848a` this runs 63 tests with no failures, and 4 skipped (the template copyright test in each package). To test one package, add `--packages-select <pkg>` to `colcon test`.
+The tests need no hardware and no simulator. Some of `nift_bringup`'s tests read files from `nift_carla`, so build the whole workspace and source it first, as above. To test one package, add `--packages-select <pkg>` to `colcon test`. Each package page lists what its tests cover.
 
-| Package | What the tests cover |
-|---|---|
-| `nift_control` | the CAN wire format, pinned to fixed bytes, encode and decode round trips, and the full steering range. Plus flake8 and pep257 |
-| `nift_bringup`, `nift_sensor`, `nift_waypoint` | flake8 and pep257 style checks |
-
-## 5. Try each piece
-
-### 5.1 Vehicle constants (`nift_bringup`)
+## 5. Drive in simulation without a GPU
 
 ```bash
-python3 -c "from nift_bringup.shuttle_config import ShuttleConfig; print(ShuttleConfig().wheel_base)"
+ros2 launch nift_bringup system.launch.py profile:=sim_kinematic
 ```
 
-It prints `2.082`, the shuttle's wheelbase in metres. See [[nift_bringup]].
+This starts the kinematic simulator, `beacon_node` against the simulator's GNSS emulator, `shuttle_tf_node`, `waypoint_node`, `trajectory_controller`, the robot model and RViz. The launch first prints its plan and the preflight checks. Planning and control start once `beacon_node` logs `auth_ok`.
 
-### 5.2 CAN frames (`nift_control`)
+1. In RViz, pick **2D Goal Pose** and click a point on a road of the map. A smooth path appears.
+2. In the **Navigation** panel, press **Start Navigation**. The shuttle drives the path and stops at the goal.
 
-There is no control node yet, but the CAN encoder is a plain library. This builds a drive command (forward gear, no brake, pedal 10, steering +5.18°) and prints its ID and bytes.
+The shuttle starts at a fixed spawn on the test track, and the map is `lanelet2_odr2024.osm` from the repo's `maps/` folder. A few variants are worth knowing.
+
+```bash
+ros2 launch nift_bringup system.launch.py                                          # list the profiles
+ros2 launch nift_bringup system.launch.py profile:=sim_kinematic dry_run:=true     # plan and checks only
+ros2 launch nift_bringup system.launch.py profile:=sim_kinematic localization:=ekf # pose from the filter
+ros2 launch nift_bringup system.launch.py profile:=sim_kinematic time_factor:=5    # five times real time
+```
+
+With `localization:=ekf`, [[localization_node]] publishes the pose instead of [[shuttle_tf_node]], and the controller follows the filter's status. [[launcher]] explains every profile and argument, and `ros2 run nift_bringup launcher` picks them in a window.
+
+## 6. Watch it on the web dashboard
+
+Add `web:=true` to any launch. It starts rosbridge on port 9090. Then start the dashboard in a second terminal and open http://localhost:5173 in a browser.
+
+```bash
+ros2 launch nift_bringup system.launch.py profile:=sim_kinematic web:=true   # terminal 1
+cd ~/nift_ws/src/nift_web_frontend && npm ci && npm run dev                 # terminal 2
+```
+
+The map shows the shuttle, the route and the goal. **Set Goal** and **Start Navigation** do the same as in RViz. [[nift_web]] explains each panel.
+
+## 7. Drive in CARLA
+
+CARLA runs as a server in Docker, with the digital twin of the test track loaded. [[CARLA]] explains how the simulator works, and [[nift_carla]] has the server setup step by step. The stack needs the CARLA client too.
+
+```bash
+pip3 install -r src/nift_simulation/nift_carla/requirements-carla.txt      # carla==0.9.15 client
+ros2 launch nift_bringup system.launch.py profile:=sim ego_blueprint:=vehicle.nissan.micra
+```
+
+The profile adds `lidar_node`, so the shuttle now stops for obstacles. Our own server image has the shuttle built in as a CARLA vehicle, but it is built from source and not published. The stock CARLA image doesn't have it, so `ego_blueprint:=vehicle.nissan.micra` drives CARLA's Nissan Micra instead, with a steering map that gives it the shuttle's turning circle.
+
+> [!NOTE]
+> The shipped map is generated from the twin's 2024 road network, the same world the stock image loads, so the lanes in CARLA and in the map line up.
+
+## 8. On the shuttle
+
+```bash
+ros2 launch nift_bringup system.launch.py profile:=shuttle
+```
+
+The real vehicle needs two things the simulator provides by itself. `can0` must be up at 500 kbit/s (see [[SocketCAN]] and [[Kvaser CAN Adapter]]). And `nift_sensor/.env` must hold the GNSS server's address, key and beacon IDs, copied from `.env_example`. The preflight checks test both and stop the launch with the fix when one is missing. The map is the same `lanelet2_odr2024.osm` as in simulation.
+
+> [!CAUTION]
+> On the shuttle, Start Navigation moves a real vehicle. Keep a safety driver at the physical emergency stop. The E-STOP buttons in RViz and on the dashboard are software stops.
+
+## 9. Try one piece at a time
+
+<details>
+<summary>One component alone, a CAN frame by hand, the planner on an example map</summary>
+
+Any component can run alone. This starts only the kinematic simulator and `beacon_node`, so you can watch the GNSS topics.
+
+```bash
+ros2 launch nift_bringup system.launch.py profile:=none mode:=sim sim_backend:=kinematic gnss:=true
+ros2 topic echo /gnss/fix
+```
+
+The CAN encoder is a plain library. This builds a drive command (forward gear, no brake, pedal 10, steering +5.18°) and prints its ID and bytes.
 
 ```bash
 python3 -c "from nift_control.dbw_interface.can_interface import Gear, create_command_frame; f = create_command_frame(Gear.FORWARD, 0, 10, 5.18); print(hex(f.id), bytes(f.data[:f.dlc]).hex(' '))"
@@ -77,86 +139,8 @@ python3 -c "from nift_control.dbw_interface.can_interface import Gear, create_co
 0x101 01 00 0a e2 07
 ```
 
-The last two bytes are the steering value 2018, low byte first. [[dbw_interface]] explains the format. To see the same frame on a virtual CAN bus, create `vcan0`, watch it in one terminal and send the frame from another.
+The last two bytes are the steering value 2018, low byte first. [[dbw_interface]] explains the format, and [[SocketCAN]] shows how to send it on a virtual CAN bus.
 
-```bash
-sudo modprobe vcan
-sudo ip link add dev vcan0 type vcan
-sudo ip link set vcan0 up
-candump vcan0                    # terminal 1
-cansend vcan0 101#01000AE207     # terminal 2
-```
+The planner also runs on Lanelet2's own example map, with no shuttle data at all. [[waypoint_node]] has the commands under Running and testing. Every node page has such a section.
 
-> [!WARNING]
-> Only send test frames on a virtual interface. On the shuttle's real bus, a drive command moves the vehicle.
-
-To run the `ros2_socketcan` bridge against a virtual bus as well, use a `vxcan` pair as [[SocketCAN]] describes. A plain `vcan0` stays silent with the bridge's default settings.
-
-### 5.3 GNSS to TF (`shuttle_tf_node`)
-
-Start the TF broadcaster, then pretend to be `beacon_node`. This fix sits exactly at the map origin, with the shuttle heading east.
-
-```bash
-ros2 launch nift_sensor shuttle_tf.launch.py                                                     # terminal 1
-ros2 topic pub -r 5 /gnss/heading_deg std_msgs/msg/Float64 "{data: 90.0}"                         # terminal 2
-ros2 topic pub -r 5 /gnss/fix sensor_msgs/msg/NavSatFix "{latitude: 42.3005, longitude: -83.6987}"  # terminal 3
-ros2 run tf2_ros tf2_echo map base_link                                                           # terminal 4
-```
-
-```text
-- Translation: [-1.041, 0.000, 0.000]
-- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.000, 1.000]
-```
-
-A compass heading of 90° is east, which is a yaw of 0 in the `map` frame. The fix belongs to the front antenna, so `base_link` sits 1.041 m behind it. See [[shuttle_tf_node]].
-
-### 5.4 LiDAR obstacles (`lidar_node`)
-
-```bash
-ros2 run nift_sensor lidar_node --ros-args -r __node:=lidar_node \
-  --params-file $(ros2 pkg prefix nift_sensor)/share/nift_sensor/config/perception.yaml
-```
-
-The node starts and waits for a `PointCloud2` on `/scan`, from a LiDAR driver, a bag or a simulator. It also needs a TF transform from `base_link` to the cloud's `velodyne` frame. The `-r __node:=lidar_node` makes the node's name match the section in `perception.yaml`, or the file is ignored. See [[lidar_node]].
-
-### 5.5 GNSS beacons (`beacon_node`)
-
-`beacon_node` needs access to the Octane server. Copy `nift_sensor/.env_example` to `nift_sensor/.env`, fill in the API key, the server URL and the two beacon IDs, then run the node. Build with `--symlink-install`, so the node finds the `.env` in the source folder.
-
-```bash
-ros2 run nift_sensor beacon_node
-```
-
-Without an API key the node stops at startup with `MCITY_OCTANE_KEY not set`. See [[beacon_node]].
-
-### 5.6 Route planning (`waypoint_node`)
-
-The planner needs a Lanelet2 map. The Mcity map isn't published, but Lanelet2's own example map works.
-
-```bash
-MAP=$(ros2 pkg prefix lanelet2_maps)/share/lanelet2_maps/res/mapping_example.osm
-ros2 run nift_waypoint waypoint_node --ros-args \
-  -p map_file:=$MAP -p map_origin_lat:=49.0 -p map_origin_lon:=8.4
-```
-
-Start the echo in a second terminal first, then send a start and a goal from a third.
-
-```bash
-# terminal 2
-ros2 topic echo /planned_path
-
-# terminal 3
-ros2 topic pub --once /initialpose geometry_msgs/msg/PoseWithCovarianceStamped \
-  "{header: {frame_id: map}, pose: {pose: {position: {x: 1139.1, y: 535.3}}}}"
-ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped \
-  "{header: {frame_id: map}, pose: {position: {x: 1117.1, y: 592.4}}}"
-```
-
-The path follows nine lanelets around a 90° bend, about 72 m long. In RViz, set the fixed frame to `map` and add `/planned_path` and the marker arrays to see it. Then "2D Pose Estimate" and "2D Goal Pose" do the same as the two commands. See [[waypoint_node]].
-
-## 6. Coming later
-
-- **The trajectory controller.** Pure Pursuit steering, ADRC speed control and the safety filters, in [[nift_control]].
-- **The system launch.** One command that starts the whole stack on the shuttle or in simulation, in [[nift_bringup]].
-- **The CARLA simulation.** The bridge with its Octane emulator and virtual ECU, so the full stack drives without the shuttle.
-- **The web dashboard.** A live map and operator controls through rosbridge.
+</details>

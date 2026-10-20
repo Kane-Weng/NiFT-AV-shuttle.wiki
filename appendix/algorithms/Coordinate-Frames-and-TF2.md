@@ -1,6 +1,6 @@
 # Coordinate Frames and TF2
 
-> How a robot keeps track of where every coordinate frame is, and how a GNSS position becomes a pose on a flat map. Used by: [[shuttle_tf_node]], [[lidar_node]], [[waypoint_node]]
+> How a robot keeps track of where every coordinate frame is, and how a GNSS position becomes a pose on a flat map. Used by: [[shuttle_tf_node]], [[localization_node]], [[lidar_node]], [[waypoint_node]]
 
 Every part of a vehicle sees the world from its own point of view. A LiDAR reports an obstacle 5 m in front of the LiDAR. A GNSS receiver reports a position in latitude and longitude. A planner draws its route on a fixed, flat map, and a controller needs to know where the vehicle is on that map. Before any of these pieces can work together, their numbers have to be converted into a common frame. TF2 is the ROS 2 library that does this.
 
@@ -16,17 +16,17 @@ Every part of a vehicle sees the world from its own point of view. A LiDAR repor
 
 A coordinate frame is an origin plus three perpendicular axes. A position only means something together with the frame it is measured in.
 
-A transform between two frames is a rotation $R$ and a translation $\mathbf{t}$. The transform from frame $A$ to frame $B$, written $T_{AB}$, describes where $B$ sits inside $A$. It converts a point measured in $B$ into the same point measured in $A$.
+A transform between two frames is a rotation $`R`$ and a translation $`\mathbf{t}`$. The transform from frame $`A`$ to frame $`B`$, written $`T_{AB}`$, describes where $`B`$ sits inside $`A`$. It converts a point measured in $`B`$ into the same point measured in $`A`$.
 
-$$
+```math
 \mathbf{p}_A = R_{AB}\,\mathbf{p}_B + \mathbf{t}_{AB}
-$$
+```
 
 It is handy to pack both parts into one 4×4 homogeneous matrix. A point then gets a fourth coordinate equal to 1, and a transform becomes a single matrix product.
 
-$$
+```math
 T_{AB} = \begin{bmatrix} R_{AB} & \mathbf{t}_{AB} \\ \mathbf{0}^\top & 1 \end{bmatrix}
-$$
+```
 
 Two rules make transforms easy to combine.
 
@@ -35,8 +35,8 @@ Two rules make transforms easy to combine.
   <img alt="Chaining and inverting transforms" src="images/diagrams/coordinate_frames-rules-light.svg">
 </picture>
 
-- **Chaining.** To go from $C$ to $A$ through $B$, multiply the transforms, $T_{AC} = T_{AB}\,T_{BC}$.
-- **Inverting.** To go the other way, invert the transform, $T_{BA} = T_{AB}^{-1}$. For a rigid transform the inverse is cheap, with rotation $R^\top$ and translation $-R^\top\mathbf{t}$.
+- **Chaining.** To go from $`C`$ to $`A`$ through $`B`$, multiply the transforms, $`T_{AC} = T_{AB}\,T_{BC}`$.
+- **Inverting.** To go the other way, invert the transform, $`T_{BA} = T_{AB}^{-1}`$. For a rigid transform the inverse is cheap, with rotation $`R^\top`$ and translation $`-R^\top\mathbf{t}`$.
 
 ROS writes a transform as `parent → child`, for example `map → base_link`. It gives the pose of the child frame inside the parent frame.
 
@@ -102,19 +102,19 @@ In RViz, the TF display shows every frame as a set of axes.
 <details>
 <summary><b>Quaternions</b></summary>
 
-ROS stores rotations as quaternions, four numbers $(x, y, z, w)$ with $x^2 + y^2 + z^2 + w^2 = 1$. Three angles such as roll, pitch and yaw are easier to read, but they have a singularity. When the pitch reaches 90°, roll and yaw describe the same motion and one degree of freedom is lost, which is called gimbal lock. Quaternions have no such point, they combine with a simple product, and they interpolate smoothly between two orientations.
+ROS stores rotations as quaternions, four numbers $`(x, y, z, w)`$ with $`x^2 + y^2 + z^2 + w^2 = 1`$. Three angles such as roll, pitch and yaw are easier to read, but they have a singularity. When the pitch reaches 90°, roll and yaw describe the same motion and one degree of freedom is lost, which is called gimbal lock. Quaternions have no such point, they combine with a simple product, and they interpolate smoothly between two orientations.
 
-A ground vehicle mostly turns about the vertical axis. A pure yaw $\psi$ about z has a simple quaternion.
+A ground vehicle mostly turns about the vertical axis. A pure yaw $`\psi`$ about z has a simple quaternion.
 
-$$
+```math
 q = \left(0,\ 0,\ \sin\tfrac{\psi}{2},\ \cos\tfrac{\psi}{2}\right)
-$$
+```
 
 Getting the yaw back from any quaternion uses this formula.
 
-$$
+```math
 \psi = \operatorname{atan2}\!\left(2(wz + xy),\ 1 - 2(y^2 + z^2)\right)
-$$
+```
 
 [[shuttle_tf_node]] uses the first to publish its transform, and [[waypoint_node]] uses the second to read the heading back from TF.
 
@@ -140,15 +140,15 @@ Every node that projects positions must use the same projection and the same ori
 <details>
 <summary><b>Grid convergence</b></summary>
 
-A UTM grid's "north" (its y axis) points to true north only along the zone's central meridian. Away from it, the grid is rotated against true north by the grid convergence angle $\gamma$. A good approximation is
+A UTM grid's "north" (its y axis) points to true north only along the zone's central meridian. Away from it, the grid is rotated against true north by the grid convergence angle $`\gamma`$. A good approximation is
 
-$$
+```math
 \gamma \approx (\lambda - \lambda_0)\sin\varphi
-$$
+```
 
-with $\lambda_0$ the zone's central meridian and $\varphi$ the latitude. Zone 17 has its central meridian at 81° W. At Mcity, about 2.7° west of it at 42.3° N, that gives about 1.8°.
+with $`\lambda_0`$ the zone's central meridian and $`\varphi`$ the latitude. Zone 17 has its central meridian at 81° W. At Mcity, about 2.7° west of it at 42.3° N, that gives about 1.8°.
 
-A heading measured against true north, such as a compass or a two-antenna GNSS heading, is therefore off by $\gamma$ when it is drawn on the UTM grid. Over a few metres that is small. At 10 m ahead, 1.8° moves a point sideways by about 31 cm.
+A heading measured against true north, such as a compass or a two-antenna GNSS heading, is therefore off by $`\gamma`$ when it is drawn on the UTM grid. Over a few metres that is small. At 10 m ahead, 1.8° moves a point sideways by about 31 cm.
 
 </details>
 
@@ -171,9 +171,9 @@ A compass heading and a ROS yaw both describe which way the vehicle points, but 
 
 The conversion is a single formula, in degrees.
 
-$$
+```math
 \psi = 90^\circ - h
-$$
+```
 
 | Facing | Compass heading | ENU yaw |
 |---|---|---|
@@ -191,11 +191,11 @@ Mixing the two up is a classic bug. The vehicle then drives as if its map were m
 
 A robot that has both odometry and GNSS shouldn't publish `map → base_link` from GNSS. Its odometry already publishes `odom → base_link`, and `base_link` would get two parents. The standard place for the GNSS correction is `map → odom` (REP 105).
 
-The localization node computes the pose from GNSS, $T_{\text{map},\text{base}}$, looks up the latest odometry $T_{\text{odom},\text{base}}$, and publishes the correction that makes the whole chain agree with GNSS.
+The localization node computes the pose from GNSS, $`T_{\text{map},\text{base}}`$, looks up the latest odometry $`T_{\text{odom},\text{base}}`$, and publishes the correction that makes the whole chain agree with GNSS.
 
-$$
+```math
 T_{\text{map},\text{odom}} = T_{\text{map},\text{base}} \; T_{\text{odom},\text{base}}^{-1}
-$$
+```
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/coordinate_frames-map-odom-dark.svg">
@@ -208,7 +208,7 @@ Here "base" stands for `base_link`. The chain `map → odom → base_link` then 
 
 ## 2. In our stack
 
-The shuttle has no wheel odometry, on the vehicle or in CARLA, so it skips `odom`. [[shuttle_tf_node]] publishes `map → base_link` directly from GNSS, with a UTM zone 17N projection around a fixed origin near Mcity. The vehicle model publishes the static transforms from `base_link` to each sensor, which [[lidar_node]] uses to correct the LiDAR's 15° tilt. [[waypoint_node]] reads `map → base_link` back from TF and projects with the same origin.
+The shuttle has no wheel odometry, on the vehicle or in CARLA, so it skips `odom`. [[shuttle_tf_node]] publishes `map → base_link` directly from GNSS, with a UTM zone 17N projection around a fixed origin near Mcity. It corrects for the grid convergence: at startup it projects a point just north of the origin and uses that direction as true north on the map, so a compass heading of 90° becomes a map yaw of about −1.8°. In the `ekf` localization mode, [[localization_node]] publishes the transform instead. It projects both antennas onto the map and takes the heading from the line between them, so the convergence never enters. The vehicle model publishes the static transforms from `base_link` to each sensor, which [[lidar_node]] uses to correct the LiDAR's 15° tilt. [[waypoint_node]] reads `map → base_link` back from TF and projects with the same origin.
 
 The frame tree, the antenna offset and the exact steps are on the [[shuttle_tf_node]] page.
 

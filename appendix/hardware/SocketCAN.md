@@ -218,7 +218,7 @@ The two failure cases behave differently, and the difference matters on a vehicl
 
 ## 2. In our stack
 
-The shuttle's board computer connects to the bus through a Kvaser USB-to-CAN adapter, which appears as `can0` at 500 kbit/s. We bring it up once per boot. The stack runs ros2_socketcan's bridge launch with its defaults, so loopback stays off. The trajectory controller publishes the frames that [[dbw_interface]] builds on `/to_can_bus`, and the sender writes them to `can0`. For testing without the shuttle we use a `vxcan` pair.
+The shuttle's board computer connects to the bus through a Kvaser USB-to-CAN adapter ([[Kvaser CAN Adapter]]), which appears as `can0` at 500 kbit/s. We bring it up once per boot. The stack runs ros2_socketcan's bridge launch with its defaults, so loopback stays off. The trajectory controller publishes the frames that [[dbw_interface]] builds on `/to_can_bus`, and the sender writes them to `can0`. For testing without the shuttle we use a `vxcan` pair.
 
 [[dbw_interface]] has the details. It covers which frames go out, their bytes, the path from the topic to the wire, how we test it, and what happens when `can0` is down.
 

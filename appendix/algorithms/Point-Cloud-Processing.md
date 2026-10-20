@@ -23,9 +23,9 @@ A LiDAR measures distance with light. It fires a short laser pulse and times how
   <img alt="A pulse goes out, reflects and comes back, and its travel time gives the range" src="images/diagrams/point_cloud-tof-light.svg">
 </picture>
 
-$$
+```math
 r = \frac{c\,\Delta t}{2}
-$$
+```
 
 The light covers the distance twice, out and back, which is where the factor of 2 comes from. A surface 10 m away returns the pulse after about 67 ns.
 
@@ -56,11 +56,11 @@ The helper `sensor_msgs_py.point_cloud2` unpacks the buffer into numbers that Nu
 
 A voxel is a small cube in 3D space, like a pixel with depth. Voxel downsampling divides space into a grid of equal cubes and keeps one point per occupied cube. Dense areas lose most of their points, and sparse areas keep theirs. The shape of the scene survives, while the number of points drops a lot. Every later step then runs on far fewer points.
 
-Each point $\mathbf{p}$ gets the integer index of its cube, for a cube size $s$.
+Each point $`\mathbf{p}`$ gets the integer index of its cube, for a cube size $`s`$.
 
-$$
+```math
 \mathbf{i} = \left\lfloor \frac{\mathbf{p}}{s} \right\rfloor
-$$
+```
 
 Points with the same index share a cube. Keeping the first point of each unique index is the fastest variant. Other variants keep the average of the points in each cube, which is smoother but costs more.
 
@@ -88,19 +88,19 @@ RANSAC (random sample consensus) fits a model to data that contains many outlier
   <img alt="RANSAC loop: fit a plane to 3 random points and keep the one with most inliers" src="images/diagrams/point_cloud-ransac-light.svg">
 </picture>
 
-1. Pick 3 random points and compute the plane $ax + by + cz + d = 0$ through them.
+1. Pick 3 random points and compute the plane $`ax + by + cz + d = 0`$ through them.
 2. Count the inliers, the points closer to that plane than a distance threshold.
 3. Keep the plane with the most inliers so far.
 
 After a fixed number of tries, the best plane is taken as the road. Its inliers are the ground points, and everything else is a possible obstacle. The method works because the road is usually the largest flat surface in the scan, so random samples from it win. RANSAC finds a plane of any orientation, so a tilted sensor doesn't confuse it.
 
-The number of tries sets how likely RANSAC is to find the ground. If a fraction $w$ of the points lie on the ground, one random sample of 3 points hits only ground with probability $w^3$. To succeed with probability $p$, RANSAC needs about
+The number of tries sets how likely RANSAC is to find the ground. If a fraction $`w`$ of the points lie on the ground, one random sample of 3 points hits only ground with probability $`w^3`$. To succeed with probability $`p`$, RANSAC needs about
 
-$$
+```math
 N = \frac{\log(1 - p)}{\log(1 - w^3)}
-$$
+```
 
-tries. With half the points on the ground ($w = 0.5$) and $p = 0.99$, that is about 35 tries.
+tries. With half the points on the ground ($`w = 0.5`$) and $`p = 0.99`$, that is about 35 tries.
 
 > [!NOTE]
 > A single plane is only an approximation. Real roads are crowned (higher in the middle) or sloped. Points of road surface that sit further from the plane than the threshold survive as false obstacles. A common fix is a second check on height above the ground.
@@ -150,17 +150,17 @@ SciPy computes it with the Qhull library and returns the corner points in order 
 <details>
 <summary><b>Rigid transforms and sensor tilt</b></summary>
 
-A rigid transform moves points from one coordinate frame to another with a rotation and a translation, $\mathbf{p}' = R\,\mathbf{p} + \mathbf{t}$. The rotation is often stored as a quaternion $(x, y, z, w)$ and converted to the 3×3 matrix $R$ when needed.
+A rigid transform moves points from one coordinate frame to another with a rotation and a translation, $`\mathbf{p}' = R\,\mathbf{p} + \mathbf{t}`$. The rotation is often stored as a quaternion $`(x, y, z, w)`$ and converted to the 3×3 matrix $`R`$ when needed.
 
-$$
+```math
 R = \begin{bmatrix}
 1 - 2(y^2 + z^2) & 2(xy - wz) & 2(xz + wy) \\
 2(xy + wz) & 1 - 2(x^2 + z^2) & 2(yz - wx) \\
 2(xz - wy) & 2(yz + wx) & 1 - 2(x^2 + y^2)
 \end{bmatrix}
-$$
+```
 
-With all points stacked in an $N \times 3$ array $P$, the whole cloud moves in one matrix product, $P' = P R^\top + \mathbf{t}^\top$.
+With all points stacked in an $`N \times 3`$ array $`P`$, the whole cloud moves in one matrix product, $`P' = P R^\top + \mathbf{t}^\top`$.
 
 A sensor that is tilted down sees the ground as a sloped plane in its own frame. Dropping the z coordinate in that frame gives wrong 2D positions.
 
@@ -169,7 +169,7 @@ A sensor that is tilted down sees the ground as a sloped plane in its own frame.
   <img alt="Transform to the level vehicle frame before dropping z" src="images/diagrams/point_cloud-tilt-light.svg">
 </picture>
 
-For example, take a sensor tilted 15° down and a point 10 m straight ahead at the sensor's height. In the tilted frame it sits at $x = 10\cos 15^\circ = 9.66$ m. Dropping z there would place it 34 cm too close. Applying the full 3D rotation into the vehicle frame first makes the xy-plane truly horizontal, so the 2D outlines have the right size and position. See [[Coordinate Frames and TF2]] for frames and transforms in general.
+For example, take a sensor tilted 15° down and a point 10 m straight ahead at the sensor's height. In the tilted frame it sits at $`x = 10\cos 15^\circ = 9.66`$ m. Dropping z there would place it 34 cm too close. Applying the full 3D rotation into the vehicle frame first makes the xy-plane truly horizontal, so the 2D outlines have the right size and position. See [[Coordinate Frames and TF2]] for frames and transforms in general.
 
 </details>
 

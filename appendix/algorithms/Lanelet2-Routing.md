@@ -106,7 +106,7 @@ Each edge has a cost, and the router looks for the cheapest chain of edges. Lane
 
 | Cost id | Module | Cost of a succeeding edge | Cost of a lane change |
 |---|---|---|---|
-| 0 | distance | $\frac{1}{2}(\ell_{from} + \ell_{to})$, half of each lanelet's length | 10 m |
+| 0 | distance | $`\frac{1}{2}(\ell_{from} + \ell_{to})`$, half of each lanelet's length | 10 m |
 | 1 | travel time | the same, but each length divided by its speed limit | 5 s |
 
 Half of each length is used because the router assumes you start and stop in the middle of a lanelet. The fixed lane change cost makes the router prefer staying in lane when two routes are about as long.
@@ -147,9 +147,9 @@ This is simple, but it has limits. At an intersection several lanelets overlap, 
 
 Lanelet2's router minimizes length or time. It doesn't know how tightly a vehicle can turn. A route can be the shortest and still contain a corner that a long vehicle can't take in one go. A custom search can add that check.
 
-A\* is Dijkstra with a hint. Each candidate is ranked by $f = g + h$, where $g$ is the cost so far and $h$ is an estimate of the cost still to go, such as the straight-line distance to the goal. As long as $h$ never overestimates, A\* still finds the cheapest path, and it usually expands far fewer candidates.
+A\* is Dijkstra with a hint. Each candidate is ranked by $`f = g + h`$, where $`g`$ is the cost so far and $`h`$ is an estimate of the cost still to go, such as the straight-line distance to the goal. As long as $`h`$ never overestimates, A\* still finds the cheapest path, and it usually expands far fewer candidates.
 
-To respect a turning radius, the search builds the path of each complete candidate route, measures its tightest turn, and rejects routes below the limit. Then it carries on to the next cheapest route. The tightest turn can be estimated from three points on the path, as the radius of the circle through them, $R = \frac{abc}{4A}$, where $a$, $b$, $c$ are the side lengths of the triangle and $A$ is its area.
+To respect a turning radius, the search builds the path of each complete candidate route, measures its tightest turn, and rejects routes below the limit. Then it carries on to the next cheapest route. The tightest turn can be estimated from three points on the path, as the radius of the circle through them, $`R = \frac{abc}{4A}`$, where $`a`$, $`b`$, $`c`$ are the side lengths of the triangle and $`A`$ is its area.
 
 </details>
 
