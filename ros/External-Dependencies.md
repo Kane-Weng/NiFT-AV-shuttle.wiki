@@ -15,9 +15,9 @@ Our packages cover the autonomy logic, from a GNSS fix to a CAN frame. Everythin
   <img alt="Where the drivers, servers and libraries from outside plug into our nodes" src="images/diagrams/external-deps-plug-in-light.svg">
 </picture>
 
-Hexagons are external, and rectangles are our nodes. The grey dotted one isn't published yet. Thin arrows are ROS topics, thick arrows are links outside ROS, and the plain arrows from Lanelet2 mean the library is imported. The camera driver isn't drawn, because no published node uses images yet. The [[Reading the Diagrams]] page has the full key.
+<sub>Read from the edges inward. Hexagons are external, and rectangles are our nodes. Thin arrows are ROS topics, thick arrows are links outside ROS, and the plain arrows from Lanelet2 mean the library is imported. [[Reading the Diagrams]] has the full key.</sub>
 
-Read the diagram from the edges inward.
+The camera driver isn't drawn, because no published node uses images yet.
 
 1. **GNSS.** Two RTK beacons on the shuttle report their positions to Mcity's Octane server. [[beacon_node]] connects to Octane as a socket.io client and turns the reports into `/gnss/*` topics.
 2. **LiDAR.** A driver publishes each scan as a `sensor_msgs/PointCloud2` on `/scan`, in the `velodyne` frame. [[lidar_node]] turns it into obstacles.

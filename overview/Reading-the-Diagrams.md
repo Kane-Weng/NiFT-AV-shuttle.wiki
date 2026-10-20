@@ -51,7 +51,9 @@ Arrows only bend at right angles. There are no diagonal lines.
   <img alt="The colours: both modes, shuttle only, simulation only, not published yet" src="images/diagrams/reading-diagrams-colours-light.svg">
 </picture>
 
-Most boxes have no colour, which means they run the same way on the shuttle and in simulation. Orange boxes with a thick outline exist only on the real shuttle. Blue dashed boxes exist only in the CARLA simulation. Grey boxes with a dotted outline are parts of the stack that aren't published yet. A whole package that isn't published yet gets a grey dotted outer box. The outlines carry the same meaning as the colours, so the diagrams also read in grayscale.
+Most boxes have no colour, which means they run the same way on the shuttle and in simulation. Orange boxes with a thick outline exist only on the real shuttle. Blue dashed boxes exist only in the CARLA simulation. Grey boxes with a dotted outline are parts of the stack that aren't published yet. A whole package that isn't published yet gets a grey dotted outer box. The outlines carry the same meaning as the colours, so the diagrams also read in grayscale. You don't need to remember this. Every diagram that uses a colour has a small legend row underneath it.
+
+<sub>A line in small text right under a diagram, like this one, says how to read that picture. Normal text below it is about the stack itself.</sub>
 
 ## Reading a flow
 

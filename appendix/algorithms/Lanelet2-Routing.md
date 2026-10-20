@@ -27,7 +27,9 @@ The type of each border line carries meaning too. A dashed line may be crossed, 
   <img alt="Points make line strings, and line strings make lanelets, areas and rules" src="images/diagrams/lanelet2_routing-primitives-light.svg">
 </picture>
 
-A Lanelet2 map is built from a few kinds of primitives. In the diagram, each arrow points from a primitive to one that is built from it or refers to it.
+<sub>Each arrow points from a primitive to one that is built from it or refers to it.</sub>
+
+A Lanelet2 map is built from a few kinds of primitives.
 
 - **Point.** A position with an id.
 - **LineString.** An ordered list of points, with tags such as `type=line_thin` and `subtype=dashed`. Lane borders, stop lines and curbs are all line strings.

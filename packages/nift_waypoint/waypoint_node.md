@@ -125,12 +125,13 @@ Goals and initial poses from RViz take the way back, through `display_to_lanelet
 
 ## Configuration
 
-The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml). The diagram shows the pipeline stage each parameter acts on.
-
+The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml).
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-config-dark.svg">
   <img alt="The pipeline stage each parameter acts on" src="images/diagrams/waypoint_node-config-light.svg">
 </picture>
+
+<sub>Each parameter sits above the pipeline stage it acts on.</sub>
 
 `map_*` stands for `map_file`, `map_origin_lat` and `map_origin_lon`, and `*_topic` for `fix_topic` and `odom_topic`. `bridge_bezier_pts` also sets the direct curve. `map_publish_period_s` only acts on the map markers, so it is not in the diagram. The A\* parameters are left out too, because they have no effect today. They are read and passed on, but nothing calls the code that uses them.
 

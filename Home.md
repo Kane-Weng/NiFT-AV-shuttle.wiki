@@ -17,7 +17,7 @@ Pages are added as each part of the stack is published. Use the sidebar to brows
 The wiki follows the layout of the code repo. Each ROS 2 package has a page, and each node in it has its own page.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/home-sections-dark.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/Kane-Weng/NiFT-AV-shuttle/wiki/images/diagrams/home-sections-dark.svg">
   <img alt="The wiki in four sections, read left to right: Overview, ROS, Packages, Appendix" src="images/diagrams/home-sections-light.svg">
 </picture>
 

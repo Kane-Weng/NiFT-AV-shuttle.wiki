@@ -223,7 +223,9 @@ The system launch file (in [[nift_bringup]], arrives in a later port) includes r
   <img alt="Where each setting acts, from the FSM to the bus" src="images/diagrams/dbw_interface-config-light.svg">
 </picture>
 
-The diagram shows one setting per step, and the table lists them all. Only one value is a constructor argument. Everything in the encoder comes from the vendor's DBC file and is a module constant, because changing it would break the wire format. The bridge and bus settings live outside this module.
+<sub>One setting per step. The table lists them all.</sub>
+
+Only one value is a constructor argument. Everything in the encoder comes from the vendor's DBC file and is a module constant, because changing it would break the wire format. The bridge and bus settings live outside this module.
 
 | Group | Name | Value | Where | Effect |
 |---|---|---|---|---|

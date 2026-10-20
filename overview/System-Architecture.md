@@ -24,7 +24,7 @@ A node is a program that does one job. Nodes exchange typed messages over named 
   <img alt="Node graph in four stages: sensing and localization, planning, control, actuation" src="images/diagrams/system-node-graph-light.svg">
 </picture>
 
-Read the graph from left to right. Each numbered stage is one step from the sensors to the wheels. Grey boxes are parts that aren't published yet. [[Reading the Diagrams]] explains every shape and arrow.
+<sub>Read from left to right. Each numbered stage is one step from the sensors to the wheels. [[Reading the Diagrams]] explains every shape and arrow.</sub>
 
 1. **Sensing and localization.** [[beacon_node]] reads the front and rear GNSS beacons from the Octane server and publishes the position, the heading and the speed. [[shuttle_tf_node]] projects each GNSS fix into the flat `map` frame and broadcasts the shuttle's pose as the TF transform `map → base_link`. [[lidar_node]] turns each LiDAR scan into 2D obstacle polygons on `/obstacles`.
 2. **Planning.** [[waypoint_node]] waits for a goal from the operator, in RViz or on the web dashboard. It routes on a Lanelet2 HD map from the shuttle to the goal, smooths the route and publishes `/planned_path`.
@@ -57,7 +57,9 @@ Every node also reports its health on `/diagnostics`. [[ROS Workspace Design]] e
   <img alt="The ROS 2 packages and their nodes" src="images/diagrams/system-packages-light.svg">
 </picture>
 
-Each outer box is a ROS 2 package, and the boxes inside it are its nodes. `dbw_interface` is a library, not a node. `ShuttleConfig` holds the vehicle constants, which `nift_waypoint` and `nift_control` import. The packages in grey aren't published yet.
+<sub>Each outer box is a ROS 2 package, and the boxes inside it are its nodes.</sub>
+
+`dbw_interface` is a library, not a node. `ShuttleConfig` holds the vehicle constants, which `nift_waypoint` and `nift_control` import.
 
 | Package | Status | Page |
 |---|---|---|
@@ -74,8 +76,6 @@ Each outer box is a ROS 2 package, and the boxes inside it are its nodes. `dbw_i
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/system-real-sim-dark.svg">
   <img alt="Real shuttle and CARLA simulation feed the same autonomy nodes" src="images/diagrams/system-real-sim-light.svg">
 </picture>
-
-Orange boxes with a thick outline exist only on the real shuttle. Blue dashed boxes exist only in the CARLA simulation. Everything else is the same code in both.
 
 The simulator replaces only what the hardware provides. The CARLA bridge offers the same three interfaces as the shuttle. Its Octane emulator speaks the same socket.io protocol, so `beacon_node` runs unchanged with a different server address. Its simulated LiDAR publishes the same `/scan` cloud in the same `velodyne` frame. Its virtual ECU reads the real CAN frames from `/to_can_bus` and decodes them with the decoders in [[dbw_interface]].
 
