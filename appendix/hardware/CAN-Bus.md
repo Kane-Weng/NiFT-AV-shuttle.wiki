@@ -2,7 +2,7 @@
 
 > How a CAN bus lets the computers in a vehicle talk to each other, from voltages on two wires up to DBC files. Used by: [[dbw_interface]]
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>ECUs share one bus</b></summary>
@@ -131,13 +131,13 @@ Tools such as DBC editors and the Python library cantools read the file, so you 
 
 </details>
 
-## In our stack
+## 2. In our stack
 
 NiFT gave us the DBC file for the shuttle's drive-by-wire ECU. We opened it in an online [DBC editor](https://www.csselectronics.com/pages/dbc-editor-can-bus-database) to learn which frames the shuttle needs for each action. Two frames do all the driving. Frame `0x101` carries the gear, brake, pedal and steering commands. Frame `0x100` requests the emergency stop, and its lower ID gives it priority. The bus runs at 500 kbit/s.
 
 The steering value is the only signal in these frames that is longer than one byte. The shuttle reads it low byte first, in Intel order, which we confirmed by driving the real shuttle. [[dbw_interface]] has the full byte layout, the scaling and the code that builds the frames. [[SocketCAN]] covers how the Linux computer puts them on the bus.
 
-## References
+## 3. References
 
 - CSS Electronics, "CAN Bus Explained: A Simple Intro": https://www.csselectronics.com/pages/can-bus-simple-intro-tutorial
 - CSS Electronics, "DBC File Explained": https://www.csselectronics.com/pages/can-dbc-file-database-intro

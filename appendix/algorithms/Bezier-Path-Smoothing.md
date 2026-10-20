@@ -2,7 +2,7 @@
 
 > How a cubic Bezier curve joins two poses smoothly, how its control points shape the turn, and how to turn the curve into path points a vehicle can follow. Used by: [[waypoint_node]]
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>The cubic Bezier curve</b></summary>
@@ -139,7 +139,7 @@ Two ways to get from there to the final list are common.
 
 </details>
 
-## In our stack
+## 2. In our stack
 
 [[waypoint_node]] uses cubic Bezier curves in three places. The entry curve joins the shuttle to the first lane point, the exit curve joins the last lane point to the goal, and the direct curve joins the shuttle to the goal when the map is skipped. Our choices are these.
 
@@ -152,7 +152,7 @@ Two ways to get from there to the final list are common.
 > [!WARNING]
 > **Our curves can be tighter than the shuttle can turn.** With $k = 0.7$, a 90° corner with 10 m legs has a tightest radius of about 2.7 m. An entry curve that shifts the shuttle 3.5 m sideways over 10 m has about 2.7 m too, and over 20 m about 7.5 m. All are below the 7.8 m the shuttle needs. The shuttle then can't follow the curve exactly and drives a wider line. Handles near $0.39\,d$ and a radius check on the published path would fix most of this.
 
-## References
+## 3. References
 
 - G. Farin, *Curves and Surfaces for CAGD: A Practical Guide*, 5th ed., Morgan Kaufmann, 2002.
 - M. Kamermans (Pomax), "A Primer on Bézier Curves," https://pomax.github.io/bezierinfo/

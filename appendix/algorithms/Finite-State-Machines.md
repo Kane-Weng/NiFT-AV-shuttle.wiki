@@ -2,7 +2,7 @@
 
 > How a finite state machine keeps a system in one well-defined mode at a time, and why it is a good way to enforce rules about order. Used by: [[dbw_interface]]
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>States and transitions</b></summary>
@@ -78,11 +78,11 @@ The tolerance should be larger than the sensor noise, so a standing vehicle does
 
 </details>
 
-## In our stack
+## 2. In our stack
 
-[[dbw_interface]] uses an FSM in its vehicle bridge. Five states (`STANDBY`, `FORWARD`, `REVERSE`, `BRAKING_TO_REVERSE` and `BRAKING_TO_FORWARD`) make sure the shuttle stops before every change of direction. The bridge is ticked once per control cycle at 20 Hz. Its gear output is Moore style and its throttle and brake outputs are Mealy style. A dead band of 0.1 m/s decides both "target is zero" and "stopped". [[dbw_interface]] has the full diagram, the transition table and the output table.
+[[dbw_interface]] uses an FSM in its vehicle bridge. Five states (`STANDBY`, `FORWARD`, `REVERSE`, `BRAKING_TO_REVERSE` and `BRAKING_TO_FORWARD`) make sure the shuttle stops before every change of direction. The bridge is ticked once per control cycle at 20 Hz. Its gear output is Moore style and its throttle and brake outputs are Mealy style. A dead band of 0.1 m/s decides both "target is zero" and "stopped". [[dbw_interface]] has the full diagram and the output table.
 
-## References
+## 3. References
 
 - D. M. Harris and S. L. Harris, *Digital Design and Computer Architecture*, chapter 3 (sequential logic and finite state machines).
 - R. Nystrom, *Game Programming Patterns*, chapter "State", a practical guide to FSMs in software: https://gameprogrammingpatterns.com/state.html

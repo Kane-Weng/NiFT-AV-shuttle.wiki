@@ -2,7 +2,7 @@
 
 > How software can drive a vehicle whose controls are electronic, and the rules it must keep that a human driver keeps without thinking. Used by: [[dbw_interface]]
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>What drive-by-wire means</b></summary>
@@ -67,11 +67,11 @@ Many DBW systems expect a steady stream of commands. If the stream stops, becaus
 
 </details>
 
-## In our stack
+## 2. In our stack
 
 The NiFT shuttle is a drive-by-wire vehicle with one DBW ECU on its CAN bus. [[dbw_interface]] is our mapping layer. Its vehicle bridge is a state machine that enforces the direction rule and holds a minimum brake of 50 when parked or braking to a stop. Its encoder clips every value and applies brake priority. We use two frames, a drive command on `0x101` and an E-stop on `0x100`. The shuttle's E-stop is a latch that only a power cycle clears. [[dbw_interface]] has the byte layout, the states and the tests.
 
-## References
+## 3. References
 
 - Autoware documentation, "Vehicle Interface", how a larger open-source stack separates its controllers from the vehicle's wire format: https://autowarefoundation.github.io/autoware-documentation/main/design/autoware-interfaces/components/vehicle-interface/
 - ISO 26262, "Road vehicles, Functional safety", the standard behind most safety rules for vehicle electronics: https://www.iso.org/standard/68383.html

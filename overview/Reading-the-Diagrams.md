@@ -4,7 +4,7 @@
 
 Each diagram is an image in two versions, one for a light page and one for a dark page. Your browser shows the one that matches your theme.
 
-## Shapes
+## 1. Shapes
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/reading-diagrams-shapes-dark.svg">
@@ -26,7 +26,7 @@ Each diagram is an image in two versions, one for a light page and one for a dar
 
 Each box holds one name or a short phrase. The details are in the text and the tables under the diagram. Names from the code, such as nodes, topics, files and parameters, are set in a monospace font.
 
-## Arrows
+## 2. Arrows
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/reading-diagrams-arrows-dark.svg">
@@ -44,18 +44,18 @@ All arrows point the way the data flows.
 
 Arrows only bend at right angles. There are no diagonal lines.
 
-## Colours
+## 3. Colours
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/reading-diagrams-colours-dark.svg">
   <img alt="The colours: both modes, shuttle only, simulation only, not published yet" src="images/diagrams/reading-diagrams-colours-light.svg">
 </picture>
 
-Most boxes have no colour, which means they run the same way on the shuttle and in simulation. Orange boxes with a thick outline exist only on the real shuttle. Blue dashed boxes exist only in the CARLA simulation. Grey boxes with a dotted outline are parts of the stack that aren't published yet. A whole package that isn't published yet gets a grey dotted outer box. The outlines carry the same meaning as the colours, so the diagrams also read in grayscale. You don't need to remember this. Every diagram that uses a colour has a small legend row underneath it.
+Most boxes have no colour, which means they run the same way on the shuttle and in simulation. Orange boxes with a thick outline exist only on the real shuttle. Blue dashed boxes exist only in the CARLA simulation. Grey boxes with a dotted outline are parts of the stack that aren't published yet. A whole package that isn't published yet gets a grey dotted outer box. The outlines carry the same meaning as the colours, so the diagrams also read in grayscale. Every diagram that uses a colour has a small legend row underneath it.
 
 <sub>A line in small text right under a diagram, like this one, says how to read that picture. Normal text below it is about the stack itself.</sub>
 
-## Reading a flow
+## 4. Reading a flow
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/reading-diagrams-stages-dark.svg">
@@ -66,7 +66,13 @@ Diagrams read from left to right. Sources such as sensors, maps and the operator
 
 An arrow from one stage to the next carries the topics between them. An arrow that skips a stage runs in a lane above or below the row, like `/gnss/vel` above. Arrows only go forward. Feedback, such as telemetry back to the dashboard, is described in the text under the diagram.
 
-## Sequence diagrams
+## 5. Short and wide
+
+We keep every diagram short and wide, so a diagram, its heading and its caption fit on one laptop screen without scrolling. The main axis runs left to right. A diagram holds about a dozen boxes at most, so a bigger picture is split into an overview and a detail. Values such as rates, thresholds and timeouts stay out of the drawing and go in the text or the table next to it.
+
+A small caption right under a diagram says how to read that picture, like the one under the colour key above.
+
+## 6. Sequence diagrams
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/reading-diagrams-sequence-dark.svg">
@@ -75,7 +81,7 @@ An arrow from one stage to the next carries the topics between them. An arrow th
 
 A sequence diagram shows who sends what, in order, from top to bottom. Each participant has a dashed line down from its box. A solid arrow is a message, and a dashed arrow is a reply. A frame marked `loop` repeats the steps inside it, and a yellow note marks an event.
 
-## Other diagrams
+## 7. Other diagrams
 
 - **State machines** show states as rounded boxes and events as labelled arrows, named as in the code. A dot marks the start.
 - **Byte layouts** are tables, one row per byte.

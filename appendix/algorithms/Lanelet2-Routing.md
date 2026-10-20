@@ -2,7 +2,7 @@
 
 > How a Lanelet2 HD map describes lanes, and how its routing graph finds a route from one lane to another. Used by: [[waypoint_node]]
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>HD maps and lanelets</b></summary>
@@ -153,7 +153,7 @@ To respect a turning radius, the search builds the path of each complete candida
 
 </details>
 
-## In our stack
+## 2. In our stack
 
 [[waypoint_node]] is the only user. It makes these choices.
 
@@ -164,7 +164,7 @@ To respect a turning radius, the search builds the path of each complete candida
 - It joins the centerlines of the path end to start. This turns back on itself when the path contains a lane change, which is listed as a known limitation on the node page.
 - Its helper class also has an A\* search with a turning radius check, but the node doesn't call it yet.
 
-## References
+## 3. References
 
 - F. Poggenhans et al., "Lanelet2: A high-definition map framework for the future of automated driving," *IEEE ITSC*, 2018.
 - P. Bender, J. Ziegler and C. Stiller, "Lanelets: Efficient map representation for autonomous driving," *IEEE Intelligent Vehicles Symposium*, 2014.

@@ -11,7 +11,7 @@ A LiDAR sees everything around a vehicle as a cloud of tens of thousands of 3D p
 
 A raw scan of about 100k points goes in on the left. The voxel grid thins it out, and RANSAC removes the ground. A rigid transform moves the rest into the level vehicle frame. DBSCAN groups those points into objects, and a convex hull outlines each one. A few 2D polygons come out on the right.
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>How a spinning LiDAR works</b></summary>
@@ -173,7 +173,7 @@ For example, take a sensor tilted 15° down and a point 10 m straight ahead at t
 
 </details>
 
-## In our stack
+## 2. In our stack
 
 [[lidar_node]] runs this whole chain on every scan, in the order voxel grid, RANSAC, a crop box, rigid transform, an optional height gate, DBSCAN and convex hull. A few of its choices are worth knowing.
 
@@ -185,7 +185,7 @@ For example, take a sensor tilted 15° down and a point 10 m straight ahead at t
 
 The values and the reasons for them are on the [[lidar_node]] page.
 
-## References
+## 3. References
 
 - M. A. Fischler and R. C. Bolles, "Random Sample Consensus," *Communications of the ACM*, 1981.
 - M. Ester, H.-P. Kriegel, J. Sander and X. Xu, "A Density-Based Algorithm for Discovering Clusters in Large Spatial Databases with Noise," *KDD*, 1996.

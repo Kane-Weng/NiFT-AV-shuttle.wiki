@@ -11,7 +11,7 @@ To travel anywhere, a traveller first has to know where they are. The same holds
 
 A receiver on its own is accurate to a few metres. With RTK corrections the position is accurate to 1 to 2 cm. The heading from two antennas works even while the vehicle stands still.
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>How GNSS positioning works</b></summary>
@@ -158,7 +158,7 @@ Octane uses events to control the session too. The client sends an `auth` event 
 
 </details>
 
-## In our stack
+## 2. In our stack
 
 The shuttle carries two RTK GNSS beacons, one at the front and one at the rear, on its centre line. It doesn't talk to the receivers directly. Mcity's Octane server tracks both beacons and streams their positions over socket.io. [[beacon_node]] connects to Octane, keeps the two beacon IDs it cares about, and publishes the front position, the two-antenna heading and the speed on `/gnss/*`.
 
@@ -170,7 +170,7 @@ A few choices we made are worth knowing.
 
 [[shuttle_tf_node]] then projects the front antenna position onto the flat map and moves it back to the centre of the shuttle. The details are on those two node pages.
 
-## References
+## 3. References
 
 - NovAtel, "An Introduction to GNSS": https://novatel.com/an-introduction-to-gnss
 - NovAtel, "Basic GNSS concepts": https://novatel.com/an-introduction-to-gnss/basic-concepts

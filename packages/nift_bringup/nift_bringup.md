@@ -2,7 +2,7 @@
 
 > Holds the shuttle's vehicle constants, which every other package imports, and later the launch file that starts the whole stack. Code: [nift_bringup](https://github.com/Kane-Weng/NiFT-AV-shuttle/tree/main/nift_bringup)
 
-## Role in the stack
+## 1. Role in the stack
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/nift_bringup-role-dark.svg">
@@ -13,11 +13,11 @@
 
 Today [[waypoint_node]] imports `ShuttleConfig` to work out the shuttle's turning circle. The trajectory controller imports both `ShuttleConfig` and `VehicleState`, and the system launch will start every node, on the shuttle or in simulation. Both arrive in later steps.
 
-## Nodes
+## 2. Nodes
 
 None. The package is a Python library plus, later, launch files. `setup.py` lists no executables.
 
-## ShuttleConfig
+## 3. ShuttleConfig
 
 [`ShuttleConfig`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_bringup/nift_bringup/shuttle_config.py#L23-L44) is a frozen dataclass with the shuttle's geometry and limits. A node creates one and reads its fields.
 
@@ -29,6 +29,9 @@ print(config.wheel_base)  # 2.082
 ```
 
 The values are physical facts about the vehicle, so they are constants and not ROS parameters (see [[ROS Workspace Design]]). Each one is defined only here, so all nodes agree on it. Because the dataclass is frozen, setting a field raises an error, and no node can change a constant while the stack runs.
+
+<details>
+<summary>All 16 fields of <code>ShuttleConfig</code></summary>
 
 | Field | Value | Meaning |
 |---|---|---|
@@ -43,6 +46,8 @@ The values are physical facts about the vehicle, so they are constants and not R
 | `mass` | 500 kg | Vehicle mass |
 | `cog_height` | 0.658 m | Height of the center of gravity |
 
+</details>
+
 The fields fit together. The wheelbase and the two overhangs add up to the body length.
 
 $$
@@ -55,9 +60,12 @@ $$
 R_{min} = \frac{L}{\tan \delta_{max}} = \frac{2.082}{\tan 15^\circ} \approx 7.8\ \text{m}
 $$
 
-## VehicleState
+## 4. VehicleState
 
 [`VehicleState`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_bringup/nift_bringup/shuttle_config.py#L47-L55) is a plain, mutable dataclass for the state that the trajectory controller updates every cycle.
+
+<details>
+<summary>All 6 fields of <code>VehicleState</code></summary>
 
 | Field | Meaning |
 |---|---|
@@ -66,15 +74,17 @@ $$
 | `vel` | Speed |
 | `x_rear`, `y_rear` | Position of the rear axle, because Pure Pursuit steers from the rear axle |
 
-## Launch files
+</details>
+
+## 5. Launch files
 
 None yet. The system launch, which starts the stack on the shuttle or in the CARLA simulation, is published in a later step. Until then, [[Getting Started]] shows how to run each node on its own.
 
-## Configuration
+## 6. Configuration
 
 None. The package has no parameter files. Its values are the constants above.
 
-## Tests
+## 7. Tests
 
 ```bash
 colcon test --packages-select nift_bringup && colcon test-result --verbose

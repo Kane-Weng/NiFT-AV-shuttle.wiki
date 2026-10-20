@@ -2,13 +2,13 @@
 
 > Turns each GNSS fix and heading into the `map → base_link` transform, the shuttle's pose on the map. Package: [[nift_sensor]]. Code: [`nift_sensor/shuttle_tf_node.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py)
 
-## Functionality
+## 1. Functionality
 
 The planner draws its route on a flat map in metres, and the controller needs to know where the shuttle is on that map. GNSS gives something else, the latitude and longitude of an antenna on the roof, plus a compass heading. `shuttle_tf_node` bridges the two. On every fix it projects the antenna's position onto the map, moves it back from the antenna to the shuttle's reference point, and publishes the result as the `map → base_link` transform. Every other node then asks TF2 where the shuttle is.
 
 Frames, TF2, UTM and the heading conventions are explained in [[Coordinate Frames and TF2]]. This page covers how the node uses them.
 
-## Interfaces
+## 2. Interfaces
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-interfaces-dark.svg">
@@ -24,9 +24,9 @@ Frames, TF2, UTM and the heading conventions are explained in [[Coordinate Frame
 
 Both subscriptions use the sensor data QoS profile, to match `beacon_node` ([L72-L75](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L72-L75)).
 
-## Design
+## 3. Design
 
-### The tree
+### 3.1 The tree
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-tree-dark.svg">
@@ -37,14 +37,14 @@ Both subscriptions use the sensor data QoS profile, to match `beacon_node` ([L72
 - `base_link` is the shuttle's reference point, the midpoint between the front and rear axles. Its x axis points forward.
 - `base_footprint` lies on the ground, 0.9525 m below `base_link`. `velodyne` is the LiDAR, tilted 15° down. `gps_frame_1` and `gps_frame_2` are the front and rear antennas.
 - The sensor frames come from the shuttle's URDF, which `robot_state_publisher` publishes as static transforms. The vehicle model is published later with `shuttle_description`. These frames never depend on localization. [[lidar_node]] relies on that to correct the LiDAR's tilt.
-- `lidar_link` comes from `shuttle_tf.launch.py` (see [Running and testing](#running-and-testing)). Its numbers are placeholders, and `lidar_node` uses `velodyne` by default, not `lidar_link`.
+- `lidar_link` comes from `shuttle_tf.launch.py` (see [Running and testing](#6-running-and-testing)). Its numbers are placeholders, and `lidar_node` uses `velodyne` by default, not `lidar_link`.
 
 The shuttle has no wheel odometry, on the vehicle or in CARLA, so the tree has no `odom` frame. Nothing else publishes a parent of `base_link`, so `shuttle_tf_node` can publish `map → base_link` directly.
 
 > [!NOTE]
 > If a source of wheel odometry is added later, it will publish `odom → base_link`. `shuttle_tf_node` would then have to publish `map → odom` instead, as REP 105 describes, so that `base_link` keeps a single parent. See [[Coordinate Frames and TF2]].
 
-### From a GNSS fix to a transform
+### 3.2 From a GNSS fix to a transform
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-fix-dark.svg">
@@ -77,14 +77,17 @@ The front antenna sits about 1.04 m ahead of `base_link` on the centre line, so 
 > [!NOTE]
 > The heading is measured against true north, but the map's y axis is UTM grid north. At Mcity the two differ by about 1.8° (grid convergence, see [[Coordinate Frames and TF2]]). The node doesn't correct for it, so the published yaw carries that offset.
 
-## Configuration
+## 4. Configuration
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-config-dark.svg">
   <img alt="The map origin acts on step 1, the antenna offset on step 3" src="images/diagrams/shuttle_tf_node-config-light.svg">
 </picture>
 
-The map origin acts on the projection in step 1. The antenna offset acts on step 3. Parameters are read once at startup ([L46-L54](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L46-L54)).
+The map origin acts on the projection in step 1. The antenna offset acts on step 3. The map origin defaults to 42.3005, −83.6987, near Mcity, and the offset to 1.041 m ahead. Parameters are read once at startup ([L46-L54](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L46-L54)).
+
+<details>
+<summary>All 4 parameters, with code defaults and file values</summary>
 
 | Group | Parameter | Code default | `shuttle_tf.yaml` | Meaning |
 |---|---|---|---|---|
@@ -93,10 +96,12 @@ The map origin acts on the projection in step 1. The antenna offset acts on step
 | Antenna offset | `gnss.offset_x` | 1.041 m | 1.3 m | How far the front antenna sits ahead of `base_link` |
 | | `gnss.offset_y` | 0.0 m | 0.0 m | How far the front antenna sits to the left of `base_link` |
 
+</details>
+
 > [!WARNING]
 > **Which antenna offset applies is still open.** [`config/shuttle_tf.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_sensor/config/shuttle_tf.yaml) sets `gnss.offset_x: 1.3` under the node name `shuttle_dynamic_broadcaster`, but [`launch/shuttle_tf.launch.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/launch/shuttle_tf.launch.py#L31-L36) starts the node as `shuttle_tf_broadcaster`. So the file does not apply through that launch, and the code default of 1.041 m is used. The URDF puts the antennas at ±1.04 m. Which value matches the shuttle has to be decided before either is changed.
 
-## Failure modes and health
+## 5. Failure modes and health
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/shuttle_tf_node-health-dark.svg">
@@ -118,7 +123,7 @@ The node reports its health through ROS diagnostics under the name `TF Bridge`, 
 
 The transform carries the fix's timestamp, which is Octane's time for the front beacon. Lookups at time zero, which `lidar_node` and `waypoint_node` use, don't depend on it.
 
-## Running and testing
+## 6. Running and testing
 
 `shuttle_tf.launch.py` starts two nodes. It runs `shuttle_tf_node` under the name `shuttle_tf_broadcaster` with `shuttle_tf.yaml`. It also runs a `static_transform_publisher` for `base_link → lidar_link`, at x 1.53 m, z 0.96 m and pitch 0.2618 rad.
 
@@ -137,7 +142,7 @@ ros2 run tf2_tools view_frames               # draws the tree into frames.pdf
 
 In RViz, set the fixed frame to `map` and add the TF display. The `base_link` axes should sit between the axles, with x pointing the way the shuttle faces. The package tests are linters only (flake8, pep257, copyright).
 
-## Background
+## 7. Background
 
 - [[Coordinate Frames and TF2]] covers frames and transforms, REP 103 and 105, the TF2 tree, quaternions, UTM, grid convergence and compass versus ENU yaw.
 - [[GNSS RTK]] explains where the fix and the two-antenna heading come from.

@@ -9,7 +9,7 @@ Every part of a vehicle sees the world from its own point of view. A LiDAR repor
   <img alt="LiDAR points and the GNSS fix are both converted into one map frame" src="images/diagrams/coordinate_frames-intro-light.svg">
 </picture>
 
-## Concepts
+## 1. Concepts
 
 <details>
 <summary><b>Coordinate frames and transforms</b></summary>
@@ -169,11 +169,6 @@ A compass heading and a ROS yaw both describe which way the vehicle points, but 
   compass grows clockwise, ENU yaw grows counter-clockwise
 ```
 
-| | Zero points | Grows |
-|---|---|---|
-| Compass heading $h$ | North | Clockwise |
-| ENU yaw $\psi$ | East | Counter-clockwise |
-
 The conversion is a single formula, in degrees.
 
 $$
@@ -211,13 +206,13 @@ Here "base" stands for `base_link`. The chain `map → odom → base_link` then 
 
 </details>
 
-## In our stack
+## 2. In our stack
 
 The shuttle has no wheel odometry, on the vehicle or in CARLA, so it skips `odom`. [[shuttle_tf_node]] publishes `map → base_link` directly from GNSS, with a UTM zone 17N projection around a fixed origin near Mcity. The vehicle model publishes the static transforms from `base_link` to each sensor, which [[lidar_node]] uses to correct the LiDAR's 15° tilt. [[waypoint_node]] reads `map → base_link` back from TF and projects with the same origin.
 
 The frame tree, the antenna offset and the exact steps are on the [[shuttle_tf_node]] page.
 
-## References
+## 3. References
 
 - REP 103, "Standard Units of Measure and Coordinate Conventions": https://www.ros.org/reps/rep-0103.html
 - REP 105, "Coordinate Frames for Mobile Platforms": https://www.ros.org/reps/rep-0105.html

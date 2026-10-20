@@ -2,7 +2,7 @@
 
 > How the NiFT shuttle stack is split into ROS 2 packages and nodes, and how data flows from the sensors to the CAN bus. Code: [repository root](https://github.com/Kane-Weng/NiFT-AV-shuttle)
 
-## Functionality
+## 1. Functionality
 
 The shuttle has to turn raw sensor data into gear, brake, throttle and steering commands many times per second. The stack splits this job into small ROS 2 nodes. Each node does one job and talks to the others over typed topics. So each part can be tested on its own, and a simulator can replace the hardware without touching the autonomy code.
 
@@ -15,23 +15,23 @@ A node is a program that does one job. Nodes exchange typed messages over named 
 
 </details>
 
-## Design
+## 2. Design
 
-### The node graph
+### 2.1 The node graph
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/system-node-graph-dark.svg">
   <img alt="Node graph in four stages: sensing and localization, planning, control, actuation" src="images/diagrams/system-node-graph-light.svg">
 </picture>
 
-<sub>Read from left to right. Each numbered stage is one step from the sensors to the wheels. [[Reading the Diagrams]] explains every shape and arrow.</sub>
+<sub>Read from left to right. Each numbered stage is one step from the sensors to the wheels. The arrows above the stages carry the pose and sensor topics forward. [[Reading the Diagrams]] explains every shape and arrow.</sub>
 
 1. **Sensing and localization.** [[beacon_node]] reads the front and rear GNSS beacons from the Octane server and publishes the position, the heading and the speed. [[shuttle_tf_node]] projects each GNSS fix into the flat `map` frame and broadcasts the shuttle's pose as the TF transform `map → base_link`. [[lidar_node]] turns each LiDAR scan into 2D obstacle polygons on `/obstacles`.
-2. **Planning.** [[waypoint_node]] waits for a goal from the operator, in RViz or on the web dashboard. It routes on a Lanelet2 HD map from the shuttle to the goal, smooths the route and publishes `/planned_path`.
-3. **Control.** `trajectory_controller` follows the path. It steers with Pure Pursuit, sets the speed with ADRC and slows down or stops for obstacles. It reads the speed, the obstacles and the pose straight from stage 1, on the arrow above the stages. It also sends its state to the web dashboard on `/nav_telemetry`, which is feedback and so isn't drawn. It is not published yet.
+2. **Planning.** [[waypoint_node]] waits for a goal from the operator, in RViz or on the web dashboard. It takes the shuttle's position from `/gnss/fix` and TF, routes on a Lanelet2 HD map to the goal, smooths the route and publishes `/planned_path`.
+3. **Control.** `trajectory_controller` follows the path. It steers with Pure Pursuit, sets the speed with ADRC and slows down or stops for obstacles. It reads the speed, the obstacles and the pose straight from stage 1. It also sends its state to the web dashboard on `/nav_telemetry`, which is feedback and so isn't drawn. It is not published yet.
 4. **Actuation.** The controller hands its commands to [[dbw_interface]], the only code that knows the shuttle's CAN wire format. The frames go out on `/to_can_bus`, and `ros2_socketcan` writes them to the CAN bus, where the drive-by-wire ECU moves the shuttle.
 
-### Main topics
+### 2.2 Main topics
 
 The graph shows who sends what to whom. This table shows what one message looks like. The examples tell one small story. The shuttle is 34 m east and 12 m north of the map origin, facing east at 2.5 m/s, with a box 6 m ahead, on its way to a goal.
 
@@ -50,7 +50,7 @@ The graph shows who sends what to whom. This table shows what one message looks 
 
 Every node also reports its health on `/diagnostics`. [[ROS Workspace Design]] explains the QoS choices behind these topics.
 
-### Packages
+### 2.3 Packages
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/system-packages-dark.svg">
@@ -61,16 +61,9 @@ Every node also reports its health on `/diagnostics`. [[ROS Workspace Design]] e
 
 `dbw_interface` is a library, not a node. `ShuttleConfig` holds the vehicle constants, which `nift_waypoint` and `nift_control` import.
 
-| Package | Status | Page |
-|---|---|---|
-| `nift_bringup` | constants published, system launch later | [[nift_bringup]] |
-| `nift_sensor` | published | [[nift_sensor]] |
-| `nift_waypoint` | published | [[nift_waypoint]] |
-| `nift_control` | CAN interface published, controllers later | [[nift_control]] |
-| `nift_simulation` | later (vehicle model, RViz plugins, CARLA bridge) | |
-| `nift_web`, `nift_web_frontend` | later (rosbridge server and React dashboard) | |
+The published packages each have their own page: [[nift_bringup]], [[nift_sensor]], [[nift_waypoint]] and [[nift_control]].
 
-### Real vehicle and simulation share one code path
+### 2.4 Real vehicle and simulation share one code path
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/system-real-sim-dark.svg">
@@ -79,13 +72,13 @@ Every node also reports its health on `/diagnostics`. [[ROS Workspace Design]] e
 
 The simulator replaces only what the hardware provides. The CARLA bridge offers the same three interfaces as the shuttle. Its Octane emulator speaks the same socket.io protocol, so `beacon_node` runs unchanged with a different server address. Its simulated LiDAR publishes the same `/scan` cloud in the same `velodyne` frame. Its virtual ECU reads the real CAN frames from `/to_can_bus` and decodes them with the decoders in [[dbw_interface]].
 
-So the autonomy nodes never know whether they drive the shuttle or the simulator. There is no simulation branch inside them, and every simulated run also tests the CAN encoding and the GNSS client. The CARLA bridge and the system launch that picks real or sim are published later.
+So the autonomy nodes never know whether they drive the shuttle or the simulator. Every simulated run also tests the CAN encoding and the GNSS client. The CARLA bridge is published later.
 
-### One source of truth for the vehicle
+### 2.5 One source of truth for the vehicle
 
 All vehicle constants live in one frozen dataclass, `ShuttleConfig`, in [[nift_bringup]]. Any node that needs the wheelbase or the steering limit imports it from there. [[ROS Workspace Design]] explains when a value is a constant there and when it is a ROS parameter.
 
-## References
+## 3. References
 
 - [ROS 2 Humble concepts](https://docs.ros.org/en/humble/Concepts.html): nodes, topics, TF and launch.
 - B. Paden, M. Čáp, S. Z. Yong, D. Yershov and E. Frazzoli, "A Survey of Motion Planning and Control Techniques for Self-Driving Urban Vehicles," *IEEE Transactions on Intelligent Vehicles*, 2016.

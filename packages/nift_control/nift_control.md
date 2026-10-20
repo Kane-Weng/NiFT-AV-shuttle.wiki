@@ -5,7 +5,7 @@
 > [!NOTE]
 > This package is being published in steps. So far only the drive-by-wire interface, [[dbw_interface]], is public. The controllers, the speed controller tuning and the safety filters arrive in a later port, and their pages will appear here then.
 
-## Role in the stack
+## 1. Role in the stack
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/nift_control-role-dark.svg">
@@ -16,7 +16,7 @@
 
 Only `dbw_interface` is in the public code today. The controller and the virtual ECU arrive in a later port.
 
-## Nodes
+## 2. Nodes
 
 The package has no executable yet (`console_scripts` in `setup.py` is empty).
 
@@ -24,17 +24,17 @@ The package has no executable yet (`console_scripts` in `setup.py` is empty).
 |---|---|---|
 | `nift_control.dbw_interface` | Python library | [[dbw_interface]] turns controller output into the shuttle's CAN frames, behind a direction-change state machine |
 
-## Launch files
+## 3. Launch files
 
 None yet. `setup.py` already installs any `launch/*launch.*` and `config/*.yaml` files, so the controller's launch and config files will drop in without a build change.
 
-## Configuration
+## 4. Configuration
 
 `dbw_interface` reads no ROS parameters and no config file. Its only setting is the `zero_speed_tolerance` argument of `NiftVehicleBridge` (0.1 m/s by default), which the caller passes in. The CAN constants are fixed by the shuttle's wire format. See the configuration section of [[dbw_interface]].
 
 The package declares an exec dependency on [[nift_bringup]], which holds `ShuttleConfig`, the single source of the vehicle's constants. The controllers will read the wheelbase and the limits from there. The steering clip of ±15° in `dbw_interface` matches `ShuttleConfig.max_steering_angle`.
 
-## Tests
+## 5. Tests
 
 ```bash
 colcon test --packages-select nift_control && colcon test-result --verbose

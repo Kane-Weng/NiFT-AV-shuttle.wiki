@@ -2,130 +2,136 @@
 
 > Turns a goal pose into a smooth path on the Lanelet2 road map and publishes it for the controller. Package: [[nift_waypoint]]. Code: [`waypoint_node.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py)
 
-## Functionality
+## 1. Functionality
 
 The controller follows a list of points. Someone has to turn "drive over there" into that list. `waypoint_node` does this. It loads an HD map of the roads, keeps track of where the shuttle is on that map, and waits for a goal. When a goal arrives it finds a route along the lanes from the shuttle to the goal. Then it joins the shuttle and the goal to that route with short curves, so the path starts where the shuttle is and ends where the goal is. The result goes out once as a `nav_msgs/Path` in the `map` frame.
 
-Goals often sit off the road, for example in a parking spot or a garage. If the goal is far from every lane, or no route exists, the node skips the map and sends one direct curve from the shuttle to the goal instead.
+Goals often sit off the road, for example in a parking spot. Then the node skips the map and sends one direct curve from the shuttle to the goal.
 
-## Interfaces
+## 2. Interfaces
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-interfaces-dark.svg">
   <img alt="waypoint_node takes a pose, a goal and a map and publishes a path" src="images/diagrams/waypoint_node-interfaces-light.svg">
 </picture>
 
-The node has three kinds of input. The shuttle's position comes from [[beacon_node]] as a GNSS fix, and its heading can come from the TF tree that [[shuttle_tf_node]] publishes. The goal and a few manual controls come from an operator. The map is a file read once at startup. The only output that drives the shuttle is `/planned_path`. The rest is for people, as RViz markers and a diagnostics status.
+The start comes from [[beacon_node]] as a GNSS fix, and the goal from an operator in RViz or the web dashboard. The map is a file read once at startup. Only `/planned_path` drives the shuttle. It is transient local, so a late subscriber still gets the latest path, and an empty path means stop. The rest is RViz markers and diagnostics for people.
+
+<details>
+<summary>All 11 inputs and outputs</summary>
 
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
 | in | `/gnss/fix` (`fix_topic`) | `sensor_msgs/NavSatFix` | 50 Hz from [[beacon_node]] | Start position. Each fix is projected onto the map and snapped to the nearest lanelet |
 | in | `/ackermann_like_controller/odom` (`odom_topic`) | `nav_msgs/Odometry` | sim only | Heading, and a start position before the first fix. Only the CARLA bridge publishes it. The name dates from an earlier simulator |
-| in | TF `map → base_link` | `tf2` | one per fix, from [[shuttle_tf_node]] | Heading, read only when an odometry message arrives (see [Where the heading comes from](#where-the-heading-comes-from)) |
+| in | TF `map → base_link` | `tf2` | one per fix, from [[shuttle_tf_node]] | Heading, read only when an odometry message arrives (see [Where the heading comes from](#35-where-the-heading-comes-from)) |
 | in | `/goal_pose` | `geometry_msgs/PoseStamped` | on demand | Goal, from RViz "2D Goal Pose" or the web dashboard. Only the position is used |
 | in | `/initialpose` | `geometry_msgs/PoseWithCovarianceStamped` | on demand | Manual start, from RViz "2D Pose Estimate". The next GNSS fix replaces it |
 | in | `/force_offroad` | `std_msgs/Bool` | on demand | `true` makes every later goal use the direct curve |
-| out | `/planned_path` | `nav_msgs/Path` | once per goal | The path for the controller, in `map`. Transient local, depth 1, so a late subscriber still gets the latest path. An empty path means stop |
+| out | `/planned_path` | `nav_msgs/Path` | once per goal | The path for the controller, in `map`. Transient local, depth 1. An empty path means stop |
 | out | `/lanelet_map_markers` | `visualization_msgs/MarkerArray` | every `map_publish_period_s` | Left and right borders of every lanelet, as grey lines |
 | out | `/navigation_waypoints` | `visualization_msgs/MarkerArray` | once per goal | The route in yellow with blue nodes, the entry curve in orange and the exit curve in purple, before thinning |
 | out | `/start_goal_markers` | `visualization_msgs/MarkerArray` | on every start update | Start as a green sphere and goal as a red sphere |
 | out | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Status `Lanelet2 Router`, hardware ID `nav_stack` |
 
-## Design
+</details>
 
-### The planning pipeline
+## 3. Design
+
+### 3.1 The planning pipeline
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-pipeline-dark.svg">
   <img alt="Each goal is routed on the map, or joined by one direct curve when off the map" src="images/diagrams/waypoint_node-pipeline-light.svg">
 </picture>
 
-Every new goal runs through this pipeline once ([`_handle_goal`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L355-L402) and [`plan_and_publish`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L404-L461)).
+Every new goal runs through this pipeline once, in [`_handle_goal`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L355-L402) and [`plan_and_publish`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L404-L461).
 
-1. **Wait for a start.** Without a start lanelet the node can't plan. It stores the goal and plans as soon as a start arrives (see [Start and goal state](#start-and-goal-state)).
-2. **Snap the goal.** Lanelet2's `findNearest` returns the lanelet closest to the goal and the distance to it. The distance is 0 when the goal lies inside a lanelet.
-3. **Offroad check.** If `/force_offroad` is on, or the goal is more than `offroad_distance_threshold_m` (15 m) from the nearest lanelet, the map is skipped. The node builds one cubic Bezier curve that leaves the start along the shuttle's heading and arrives at the goal pointing straight away from the start.
-4. **Route.** Otherwise the routing graph finds the shortest chain of lanelets from the start lanelet to the goal lanelet. When both are the same lanelet the route is just that lanelet. If no route exists, the node falls back to the direct curve of step 3.
-5. **Centerlines.** The centerlines of the route's lanelets are joined in order. The first is cut where the start projects onto it and the last where the goal projects onto it ([`build_path_points_abs`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/lanelet_planner.py#L127-L149)).
-6. **Entry and exit curves.** Short Bezier curves join the shuttle to the first centerline point and the last centerline point to the goal (next section).
-7. **Thinning.** The joined path keeps every `path_downsample_stride`-th point, plus the last point.
-8. **Publish.** The points are converted to the `map` frame and published. If fewer than 2 points remain, which only happens when the goal sits on the start, the node publishes an empty path instead.
+1. **Start known?** Without a start the node keeps the goal and plans as soon as a start arrives (see [Start and goal state](#34-start-and-goal-state)).
+2. **Offroad?** Lanelet2's `findNearest` snaps the goal to the closest lanelet. If `/force_offroad` is on, or the goal is more than 15 m from that lanelet, the node skips the map and builds one direct Bezier curve from the shuttle to the goal.
+3. **Route.** Otherwise the routing graph finds the shortest chain of lanelets from the start to the goal. If no route exists, the node falls back to the direct curve.
+4. **Join and thin.** The route's centerlines are joined, with a short curve at each end (next section). The node keeps every 5th point plus the last.
+5. **Publish.** The points go out on `/planned_path` in the `map` frame. If fewer than 2 points remain, which only happens when the goal sits on the start, the path is empty.
 
-> [!NOTE]
-> The direct curve of step 3 skips the thinning. It is published with all its `bridge_bezier_pts + 1` points.
-
-### Building the path from three parts
+### 3.2 Building the path from three parts
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-parts-dark.svg">
   <img alt="The path is an entry curve, the route and an exit curve" src="images/diagrams/waypoint_node-parts-light.svg">
 </picture>
 
-The shuttle is rarely exactly on a centerline, and the goal often isn't either. The three parts handle that ([`trajectory.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/trajectory.py#L19-L83)).
+The entry curve leaves the shuttle along its heading and meets the first centerline point along the lane. The exit curve leaves the last centerline point along the lane and ends at the goal. The first and last centerlines are cut where the start and the goal project onto them. The code is in [`trajectory.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/trajectory.py#L19-L83) and [`build_path_points_abs`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/lanelet_planner.py#L127-L149).
 
-- **Entry curve.** It starts at the shuttle, pointing along the shuttle's heading. It ends at the first centerline point, pointing along the lane. Its last point is dropped so the join has no duplicate.
-- **Route.** The centerline points from step 5 above.
-- **Exit curve.** It starts at the last centerline point, pointing along the lane. It ends at the goal, pointing along the straight line from the curve's start to the goal. Its first point is dropped for the same reason.
-
-Each curve is a cubic Bezier with `bridge_bezier_pts` equal steps (8 by default). Both handles are 0.7 times the straight distance between the curve's ends ([`cubic_bezier_pts`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/geometry.py#L88-L124)). A curve whose ends are less than 0.5 m apart is skipped, because the shuttle is then already on the route. [[Bezier Path Smoothing]] explains the curve, the handles and what they do to the turning radius.
+Each curve is a cubic Bezier with 8 steps, and both handles are 0.7 times the distance between its ends. A curve shorter than 0.5 m is skipped, because the shuttle is then already on the route. [[Bezier Path Smoothing]] explains the curve and what the handles do to the turning radius.
 
 > [!NOTE]
-> The thinning in step 7 runs over the whole joined path, curves included. With the defaults, an 8-step curve keeps only 1 or 2 of its points. The RViz markers on `/navigation_waypoints` show the full curves, so they look smoother than the published path.
+> The thinning runs over the whole path, curves included. With the defaults an 8-step curve keeps only 1 or 2 of its points. The RViz markers on `/navigation_waypoints` show the full curves, so they look smoother than the published path. The direct curve skips the thinning.
 
-Two smaller cases are handled inside the centerline step. When the start and the goal are on the same lanelet, the centerline is cut between both projections ([`trim_polyline_between_points`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/polyline.py#L101-L119)). If the goal then lies behind the start, the node logs a warning and uses the straight segment between the two projections.
+<details>
+<summary>Start and goal on the same lanelet</summary>
 
-### One goal request, in order
+When the start and the goal are on the same lanelet, the centerline is cut between both projections ([`trim_polyline_between_points`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/polyline.py#L101-L119)). If the goal then lies behind the start, the node logs a warning and uses the straight segment between the two projections.
+
+</details>
+
+### 3.3 One goal request, in order
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-goal-dark.svg">
   <img alt="One goal request, from /goal_pose to /planned_path" src="images/diagrams/waypoint_node-goal-light.svg">
 </picture>
 
-All of this runs inside the `/goal_pose` callback, so the node handles no other message until the path is out. Cost 0 selects the routing graph's first cost, which is distance (see [[Lanelet2 Routing]]). `LaneletPlanner` is a thin wrapper here. Its own A\* search is not part of this sequence (see [Known limitations](#known-limitations)).
+All of this runs inside the `/goal_pose` callback, so the node handles no other message until the path is out. `LaneletPlanner` asks the routing graph for `getRoute` with cost 0, which is distance, and then for `shortestPath` (see [[Lanelet2 Routing]]).
 
 The path is not replanned while the shuttle drives. A new path appears only when a new goal arrives, or when a pending goal finally gets a start.
 
-### Start and goal state
+### 3.4 Start and goal state
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-state-dark.svg">
   <img alt="Start and goal state of waypoint_node" src="images/diagrams/waypoint_node-state-light.svg">
 </picture>
 
-The node keeps one start and one goal. It starts in `NoStart`. A goal that arrives there is not lost. It waits in `GoalPending`, and the first start that snaps to a lanelet triggers the plan. Three inputs can set the start ([`fix_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L228-L262), [`odom_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L264-L315), [`initial_pose_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L317-L341)).
+A goal that arrives before any start waits in `GoalPending`, and the first start that snaps to a lanelet triggers the plan. Three inputs can set the start.
 
-- **GNSS fix.** The usual source on the shuttle. Every fix moves the start, so it tracks the shuttle at 50 Hz.
-- **Odometry.** Sets the start only until the first GNSS fix. After that it only updates the heading.
-- **`/initialpose`.** A manual start from RViz. It holds only until the next GNSS fix replaces it.
+- **GNSS fix.** The usual source on the shuttle. Every fix moves the start, at 50 Hz.
+- **Odometry.** Sets the start only until the first GNSS fix.
+- **`/initialpose`.** A manual start from RViz, until the next GNSS fix replaces it.
 
-Once in `Localized`, new fixes keep moving the start, but they don't trigger a new plan. Only a new goal does.
+In `Localized`, new fixes keep moving the start but don't trigger a new plan. Only a new goal does.
 
-### Where the heading comes from
+### 3.5 Where the heading comes from
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-heading-dark.svg">
   <img alt="The odometry callback sets the heading, and the start before the first fix" src="images/diagrams/waypoint_node-heading-light.svg">
 </picture>
 
-The heading only matters for the entry curve and the direct curve, which leave the start along it. The node reads it in exactly one place, the odometry callback. With odometry and a GNSS fix, it prefers the yaw of the `map → base_link` transform. Without a fix, the odometry message can also set the start. If no odometry message ever arrives, the heading keeps its initial value of 0, which points east. That is the case on the real shuttle today (see [Known limitations](#known-limitations)).
+The heading only matters for the curves that leave the start. The node reads it in one place, the [odometry callback](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L264-L315). With a GNSS fix it prefers the yaw of the `map → base_link` transform. If no odometry message ever arrives, the heading stays 0, which points east. That is the case on the real shuttle today (see [Known limitations](#51-known-limitations)).
 
-### Coordinates
+### 3.6 Coordinates
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-coordinates-dark.svg">
   <img alt="GNSS, map and goal coordinates all meet in Lanelet2 x, y" src="images/diagrams/waypoint_node-coordinates-light.svg">
 </picture>
 
-The map file and the GNSS fix are both in latitude and longitude. A `UtmProjector` built from `map_origin_lat` and `map_origin_lon` turns both into flat metres. Lanelet2's projector already returns metres relative to the origin, so the origin is (0, 0) in `map`. [`CoordTransform`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/coord_transform.py#L24-L70) still subtracts the projected origin and an optional display offset. Both are zero today, so its conversions don't change the numbers. They are kept so a later shift between the map and the display frame needs no change in the node.
+The map file and the GNSS fix are both in latitude and longitude. A `UtmProjector` built from `map_origin_lat` and `map_origin_lon` turns both into metres around that origin, which is (0, 0) in `map`. Goals and initial poses from RViz take the way back. Their frame is not checked, and both are read as `map` coordinates.
 
 > [!IMPORTANT]
 > `map_origin_lat` and `map_origin_lon` must match the origin that [[shuttle_tf_node]] uses for `map`. Otherwise the planned path and the shuttle's TF pose are offset from each other by the difference.
 
-Goals and initial poses from RViz take the way back, through `display_to_lanelet_xy`. The frame of an incoming goal or initial pose is not checked. Both are read as `map` coordinates.
+<details>
+<summary>Why <code>CoordTransform</code> changes nothing today</summary>
 
-## Configuration
+Lanelet2's projector already returns metres relative to the origin. [`CoordTransform`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/coord_transform.py#L24-L70) still subtracts the projected origin and an optional display offset. Both are zero today, so its conversions don't change the numbers. They are kept so a later shift between the map and the display frame needs no change in the node.
+
+</details>
+
+## 4. Configuration
 
 The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_waypoint/config/waypoint_params.yaml).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/waypoint_node-config-dark.svg">
   <img alt="The pipeline stage each parameter acts on" src="images/diagrams/waypoint_node-config-light.svg">
@@ -133,7 +139,10 @@ The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane
 
 <sub>Each parameter sits above the pipeline stage it acts on.</sub>
 
-`map_*` stands for `map_file`, `map_origin_lat` and `map_origin_lon`, and `*_topic` for `fix_topic` and `odom_topic`. `bridge_bezier_pts` also sets the direct curve. `map_publish_period_s` only acts on the map markers, so it is not in the diagram. The A\* parameters are left out too, because they have no effect today. They are read and passed on, but nothing calls the code that uses them.
+`map_*` stands for `map_file`, `map_origin_lat` and `map_origin_lon`, and `*_topic` for `fix_topic` and `odom_topic`. `map_file` is required and empty by default, so it must be set at launch. The A\* parameters are left out of the diagram, because nothing calls the code that uses them.
+
+<details>
+<summary>All 15 parameters</summary>
 
 **Map and inputs**
 
@@ -145,23 +154,13 @@ The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane
 | `fix_topic` | `/gnss/fix` | GNSS topic for the start |
 | `odom_topic` | `/ackermann_like_controller/odom` | Odometry topic for the heading |
 
-**Offroad check**
+**Offroad check, curves and thinning**
 
 | Parameter | Default | Meaning |
 |---|---|---|
 | `offroad_distance_threshold_m` | `15.0` | A goal farther than this from the nearest lanelet gets the direct curve |
-
-**Curves and thinning**
-
-| Parameter | Default | Meaning |
-|---|---|---|
-| `bridge_bezier_pts` | `8` | Steps in each Bezier curve, so a curve has this many points plus one. Clamped to at least 4 |
+| `bridge_bezier_pts` | `8` | Steps in each Bezier curve, the direct curve included, so a curve has this many points plus one. Clamped to at least 4 |
 | `path_downsample_stride` | `5` | Keep every Nth point of the joined path, plus the last. Clamped to at least 1, where 1 keeps every point |
-
-**Visualization**
-
-| Parameter | Default | Meaning |
-|---|---|---|
 | `map_publish_period_s` | `1.0` | Period of the `/lanelet_map_markers` republish, in seconds |
 
 **A\* search (not called)**
@@ -177,7 +176,14 @@ The parameters come from [`config/waypoint_params.yaml`](https://github.com/Kane
 
 Two values come from [`shuttle_config.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_bringup/nift_bringup/shuttle_config.py) in [[nift_bringup]], the wheelbase (2.082 m) and the maximum steering angle (0.2618 rad, about 15°). The node computes the minimum turning radius from them, $R_{min} = L / \tan\delta_{max} \approx 7.77$ m, and multiplies it by `planning_min_turn_radius_margin` to get 8.55 m. Only the A\* search uses that number. The node refuses to start if the steering angle is close to zero, since the radius would then be infinite.
 
-## Failure modes and health
+</details>
+
+## 5. Failure modes and health
+
+The node exits at startup if the map can't be read. After that it never stops on bad input. When the GNSS fix stops it keeps the last start, since it has no staleness check. When no route exists it falls back to the direct curve without a log line.
+
+<details>
+<summary>All 10 failure cases</summary>
 
 | Situation | What the node does | What you see |
 |---|---|---|
@@ -192,33 +198,33 @@ Two values come from [`shuttle_config.py`](https://github.com/Kane-Weng/NiFT-AV-
 | Goal behind the start on the same lanelet | Uses the straight segment between the two projections | Warning "Goal projects behind start on the same lanelet" |
 | Goal on the start | Publishes an empty path | The controller stops |
 
+</details>
+
 > [!TIP]
 > A path that ignores the roads usually means the offroad fallback fired. Check `Force Offroad Enabled` in the diagnostics, then check whether the goal is more than 15 m from a lane.
 
-The diagnostics status is named `Lanelet2 Router`. Besides the level and message from the table, it reports `Map File`, `GNSS Fix Count` and `Force Offroad Enabled` ([`_diagnostics_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L207-L222)). `OK` means a map is loaded and the start is on a lanelet.
+The diagnostics status `Lanelet2 Router` also reports `Map File`, `GNSS Fix Count` and `Force Offroad Enabled` ([`_diagnostics_callback`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/waypoint_node.py#L207-L222)). `OK` means a map is loaded and the start is on a lanelet.
 
-### Known limitations
-
-These come from reading the code and from runs on Lanelet2's example map. CARLA hides the first one.
+### 5.1 Known limitations
 
 > [!CAUTION]
-> **The heading stays east on the real shuttle.** The heading changes only in the odometry callback, and only the CARLA bridge publishes `/ackermann_like_controller/odom`. On the shuttle the heading therefore stays 0 rad (east). The entry curve and the direct curve then leave the start pointing east, whatever way the shuttle faces. A fix is to read the heading from the TF tree on every GNSS fix.
+> **The heading stays east on the real shuttle.** Only the odometry callback sets the heading, and only the CARLA bridge publishes odometry. So on the shuttle the entry curve and the direct curve leave the start pointing east, whatever way the shuttle faces. A fix is to read the heading from the TF tree on every GNSS fix.
 
 > [!WARNING]
-> **A lane change in the route makes the path turn back on itself.** Lanelet2's shortest path can step sideways into a neighbouring lane. The node joins every centerline end to start, so it jumps from the end of one lane back to the start of the lane beside it. On the example map this gave two hairpins of 166° near the start. The figure shows the effect.
+> **A lane change in the route makes the path turn back on itself.** Lanelet2's shortest path can step sideways into a neighbouring lane. The node joins every centerline end to start, so it jumps from the end of one lane back to the start of the lane beside it. On the example map this gave two hairpins of 166° near the start.
 
 <p align="center"><img src="images/lanelet2-lane-change-hairpin.svg" alt="A route with a lane change joined end to start turns back on itself twice" width="700"></p>
 
 > [!WARNING]
-> **Nothing checks the turning radius.** [`LaneletPlanner.search_alternative_feasible_path`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/lanelet_planner.py#L65-L125) is an A\* search that rejects routes tighter than the shuttle can turn, but the node never calls it. No part of the published path is checked against the 7.8 m minimum radius. The Bezier curves can be much tighter than that (see [[Bezier Path Smoothing]]).
+> **Nothing checks the turning radius.** [`LaneletPlanner.search_alternative_feasible_path`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_waypoint/nift_waypoint/utils/lanelet_planner.py#L65-L125) is an A\* search that rejects routes tighter than the shuttle can turn, but the node never calls it. The Bezier curves can be much tighter than the 7.8 m minimum radius (see [[Bezier Path Smoothing]]).
 
 > [!NOTE]
-> **A manual start doesn't stick.** `/initialpose` sets the start, but the flag that would protect it from GNSS updates is never set. The next fix moves the start back to the GNSS position.
+> **A manual start doesn't stick.** The flag that would protect `/initialpose` from GNSS updates is never set, so the next fix moves the start back.
 
 > [!NOTE]
-> **Poses carry no orientation.** Every pose in `/planned_path` has the identity orientation. A consumer has to work out the direction of travel from consecutive points. The goal's orientation is ignored too.
+> **Poses carry no orientation.** Every pose in `/planned_path` has the identity orientation, so a consumer works out the direction of travel from consecutive points. The goal's orientation is ignored too.
 
-## Running and testing
+## 6. Running and testing
 
 The node needs a map. Lanelet2's own example map (part of Karlsruhe, installed with the `lanelet2` packages) works without any shuttle data.
 
@@ -228,7 +234,12 @@ ros2 run nift_waypoint waypoint_node --ros-args \
   -p map_file:=$MAP -p map_origin_lat:=49.0 -p map_origin_lon:=8.4
 ```
 
-In RViz, set the fixed frame to `map`, add the three marker arrays and `/planned_path`, then place a start with "2D Pose Estimate" and a goal with "2D Goal Pose". From the command line, start an echo first, then send a start and a goal.
+In RViz, set the fixed frame to `map`, add the three marker arrays and `/planned_path`, then place a start with "2D Pose Estimate" and a goal with "2D Goal Pose".
+
+<details>
+<summary>The same test from the command line</summary>
+
+Start an echo first, then send a start and a goal.
 
 ```bash
 # terminal 2
@@ -243,12 +254,14 @@ ros2 topic pub --once /goal_pose geometry_msgs/msg/PoseStamped \
 
 On the example map this goal is about 60 m away, around a 90° bend. We got a 9-lanelet route and a 72 m path whose ends match the start and the goal. To see the fallback, send `ros2 topic pub --once /force_offroad std_msgs/msg/Bool "{data: true}"` and the same goal again. The path becomes one direct curve.
 
+</details>
+
 > [!TIP]
 > To start from the shipped defaults, add `--params-file $(ros2 pkg prefix nift_waypoint)/share/nift_waypoint/config/waypoint_params.yaml` before the `-p` overrides. The file's `map_file` is empty, so `-p map_file:=...` is still needed.
 
 The package tests are the standard ROS 2 linters (flake8 and pep257). There are no unit tests of the planning code yet. See [[nift_waypoint]] for how to run them.
 
-## Background
+## 7. Background
 
 - [[Lanelet2 Routing]] explains lanelets, the routing graph, shortest paths and the map projection.
 - [[Bezier Path Smoothing]] explains cubic Bezier curves, handle length, curvature and thinning.

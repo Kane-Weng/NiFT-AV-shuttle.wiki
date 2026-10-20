@@ -2,20 +2,20 @@
 
 > The drivers, servers and libraries that the stack relies on but doesn't contain. Where each one plugs into our nodes, and where it comes from.
 
-## Functionality
+## 1. Functionality
 
 Our packages cover the autonomy logic, from a GNSS fix to a CAN frame. Everything at the edges comes from outside. A driver turns the LiDAR's packets into a ROS point cloud, a server reports the GNSS beacons, and a bridge writes our CAN frames to the bus. None of them has a package in this repository, but the stack can't drive without them. This page lists each one, says which node it feeds, and how to get it.
 
-## Design
+## 2. Design
 
-### Where they plug in
+### 2.1 Where they plug in
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/diagrams/external-deps-plug-in-dark.svg">
   <img alt="Where the drivers, servers and libraries from outside plug into our nodes" src="images/diagrams/external-deps-plug-in-light.svg">
 </picture>
 
-<sub>Read from the edges inward. Hexagons are external, and rectangles are our nodes. Thin arrows are ROS topics, thick arrows are links outside ROS, and the plain arrows from Lanelet2 mean the library is imported. [[Reading the Diagrams]] has the full key.</sub>
+<sub>Read from the edges inward. Hexagons are external, rectangles are our nodes, and the plain arrows from Lanelet2 mean the library is imported. [[Reading the Diagrams]] has the full key.</sub>
 
 The camera driver isn't drawn, because no published node uses images yet.
 
@@ -24,7 +24,10 @@ The camera driver isn't drawn, because no published node uses images yet.
 3. **Lanelet2.** [[shuttle_tf_node]] uses Lanelet2's UTM projector to turn latitude and longitude into map coordinates. [[waypoint_node]] uses it to load the HD map and route on it.
 4. **CAN.** The trajectory controller publishes `can_msgs/Frame` messages built by [[dbw_interface]]. `ros2_socketcan` writes them to the CAN bus, where the drive-by-wire ECU acts on them.
 
-### The dependencies
+### 2.2 The dependencies
+
+<details>
+<summary>All dependencies, with source and status</summary>
 
 | Dependency | Plugs into | Source | Status in this repo |
 |---|---|---|---|
@@ -38,14 +41,16 @@ The camera driver isn't drawn, because no published node uses images yet.
 | Lanelet2 example maps | demo map for `waypoint_node` | apt, `ros-humble-lanelet2-maps` | used in the [[Getting Started]] demo |
 | Open3D, scikit-learn, SciPy, NumPy | inside `lidar_node` | apt, through rosdep | declared in `nift_sensor/package.xml` |
 
-### ros2_socketcan
+</details>
 
-`ros2_socketcan` from the Autoware Foundation bridges ROS 2 topics and Linux SocketCAN. Its sender node subscribes to `to_can_bus` and writes each frame to `can0`, and its receiver node publishes incoming frames on `from_can_bus`. Both are lifecycle nodes. We install it from apt and keep its defaults. [[SocketCAN]] explains the bridge, the interface setup and how to test it with virtual CAN interfaces.
+### 2.3 ros2_socketcan
+
+`ros2_socketcan` from the Autoware Foundation bridges ROS 2 topics and Linux SocketCAN. Its sender writes each frame from `to_can_bus` to `can0`, and its receiver publishes incoming frames on `from_can_bus`. We install it from apt and keep its defaults. [[SocketCAN]] explains the bridge, the interface setup and how to test it with virtual CAN interfaces.
 
 > [!NOTE]
 > No published package depends on `ros2_socketcan` yet, because only the system launch starts it. Install it by hand to try the bridge before then: `sudo apt install ros-humble-ros2-socketcan`.
 
-### LiDAR driver
+### 2.4 LiDAR driver
 
 *To be written.* What the stack expects from the driver is already fixed by `lidar_node`.
 
@@ -54,13 +59,13 @@ The camera driver isn't drawn, because no published node uses images yet.
 
 <!-- Kane: sensor model, driver package and version, network setup, launch arguments, scan rate, mounting and the base_link -> velodyne transform. -->
 
-### Camera driver
+### 2.5 Camera driver
 
 *To be written.* No published node subscribes to camera images yet.
 
 <!-- Kane: camera model, driver package, topics and frames, what the images are used for. -->
 
-### GNSS beacons and the Octane server
+### 2.6 GNSS beacons and the Octane server
 
 The shuttle carries two RTK GNSS beacons, one at the front and one at the rear. Mcity's Octane server tracks them and streams their positions over socket.io. `beacon_node` logs in with an API key, joins the beacon channel and keeps only the two beacon IDs from its settings. The connection settings come from environment variables, usually in `nift_sensor/.env`. [[GNSS RTK]] explains RTK, Octane and socket.io, and [[beacon_node]] explains the node.
 
@@ -71,17 +76,16 @@ The shuttle carries two RTK GNSS beacons, one at the front and one at the rear. 
 > [!NOTE]
 > Without Octane access, `beacon_node` can't run. The CARLA simulation brings an Octane emulator that speaks the same protocol. It is published later.
 
-### Lanelet2
+### 2.7 Lanelet2
 
-Lanelet2 is a C++ library for HD maps with Python bindings, installed from apt as part of ROS Humble. The stack uses three parts of it.
+Lanelet2 is a C++ library for HD maps with Python bindings, installed from apt. We use its UTM projector, its map loader (`lanelet2.io`) and its routing.
 
-- `lanelet2.projection.UtmProjector` turns latitude and longitude into metres around a map origin. `shuttle_tf_node` and `waypoint_node` each create one. They must be given the same origin, or their `map` frames won't line up.
-- `lanelet2.io` loads the `.osm` map.
-- `lanelet2.routing` and `lanelet2.traffic_rules` build the routing graph and find the shortest route.
+> [!IMPORTANT]
+> `shuttle_tf_node` and `waypoint_node` each create their own `UtmProjector`. They must be given the same map origin, or their `map` frames won't line up.
 
 The map of the Mcity test track isn't published. Lanelet2's own example map from `ros-humble-lanelet2-maps` works for trying the planner. See [[Lanelet2 Routing]] for how routing works.
 
-## References
+## 3. References
 
 - [ros2_socketcan](https://github.com/autowarefoundation/ros2_socketcan)
 - [Lanelet2](https://github.com/fzi-forschungszentrum-informatik/Lanelet2)

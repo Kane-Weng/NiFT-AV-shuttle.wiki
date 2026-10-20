@@ -4,7 +4,7 @@ This wiki documents the engineering behind the autonomy stack of the NiFT autono
 
 Pages are added as each part of the stack is published. Use the sidebar to browse what's there so far.
 
-## Where to start
+## 1. Where to start
 
 - New to the project? Read [[System Architecture]] for the big picture, then [[Getting Started]] to build and run it.
 - Want to know how the ROS 2 workspace is organized? Read [[ROS Workspace Design]].
@@ -12,7 +12,7 @@ Pages are added as each part of the stack is published. Use the sidebar to brows
 - Looking for one node? Go to its package in the sidebar.
 - Want the theory behind a node? Each node page links its background pages in the appendix.
 
-## How the wiki is organized
+## 2. How the wiki is organized
 
 The wiki follows the layout of the code repo. Each ROS 2 package has a page, and each node in it has its own page.
 
@@ -21,6 +21,8 @@ The wiki follows the layout of the code repo. Each ROS 2 package has a page, and
   <img alt="The wiki in four sections, read left to right: Overview, ROS, Packages, Appendix" src="images/diagrams/home-sections-light.svg">
 </picture>
 
+<sub>Read the sections from left to right, or jump straight to a package.</sub>
+
 | Section            | What it covers                                                                                                                                         |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Overview** | How the whole stack fits together, and how to build and run it                                                                                         |
@@ -28,4 +30,4 @@ The wiki follows the layout of the code repo. Each ROS 2 package has a page, and
 | **Packages** | One page per package and per node. What the node does, its inputs and outputs, how it works, how to configure it and what happens when things fail     |
 | **Appendix** | Background that is true outside this project. The CAN bus and GNSS, algorithms such as Bezier smoothing and DBSCAN, and tools such as Docker and CARLA |
 
-Read the sections from left to right, or jump straight to a package. Each node page ends with links to the appendix pages it builds on, and each appendix page lists the nodes that use it. A node page explains how our code works. An appendix page explains how the idea works in general.
+Each node page ends with links to the appendix pages it builds on, and each appendix page lists the nodes that use it. A node page explains how our code works. An appendix page explains how the idea works in general.
