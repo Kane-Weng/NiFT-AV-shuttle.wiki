@@ -215,6 +215,11 @@ Only `zero_speed_tolerance` (0.1 m/s) is a constructor argument. Everything in t
 
 The module publishes no diagnostics, since it isn't a node. It logs through the rclpy logger `vehicle_command_util`.
 
+The encoder never sends a bad command. It fixes the value and logs it. An unknown gear becomes neutral, an out-of-range value is clipped, and pedal plus brake drops the pedal. A decoder raises `ValueError` on a malformed frame. The two traps are a stale measured speed, which the bridge trusts, and a `can0` that is down, which only shows as failed sends in the log.
+
+<details>
+<summary>All 8 failure cases</summary>
+
 | Problem | What happens |
 |---|---|
 | Unknown gear passed to the encoder | ERROR log, the frame goes out in neutral |
@@ -225,6 +230,8 @@ The module publishes no diagnostics, since it isn't a node. It logs through the 
 | E-stop engaged | Only a power cycle of the shuttle clears it |
 | `can0` missing (adapter unplugged) | The ros2_socketcan bridge fails to configure, so it shows at startup |
 | `can0` down (not brought up after a reboot) | The nodes start, but every send fails with `Network is down`, logged once per second |
+
+</details>
 
 > [!CAUTION]
 > A `can0` that is down still lets the nodes start, so the stack drives a dead link. Check `ip link show can0` before driving. See [[SocketCAN]].

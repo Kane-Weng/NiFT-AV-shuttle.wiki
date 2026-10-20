@@ -15,6 +15,9 @@ The general algorithms (voxel grid, RANSAC, DBSCAN, convex hull, rigid transform
   <img alt="lidar_node turns scans into obstacle polygons for the controller" src="images/diagrams/lidar_node-interfaces-light.svg">
 </picture>
 
+<details>
+<summary>All 8 inputs and outputs, with types and rates</summary>
+
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
 | in | `/scan` (param `input_topic`) | `sensor_msgs/PointCloud2` | per scan, about 10 Hz | Raw cloud in the LiDAR frame |
@@ -25,6 +28,8 @@ The general algorithms (voxel grid, RANSAC, DBSCAN, convex hull, rigid transform
 | out | `/front_points` | `sensor_msgs/PointCloud2` | per scan | Points inside the crop box (debug) |
 | out | `/roi_visual` | `visualization_msgs/Marker` | 1 Hz | Red wireframe of the crop box |
 | out | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Health under the name `Obstacle Detection` |
+
+</details>
 
 The subscription keeps a queue of 2 scans, so a slow pipeline drops old scans instead of falling behind. The obstacle publisher keeps a queue of 50, enough for every polygon of one scan.
 

@@ -17,6 +17,9 @@ GNSS, RTK, the two-antenna heading and socket.io are explained in [[GNSS RTK]]. 
   <img alt="beacon_node reads Octane and publishes position, heading and speed" src="images/diagrams/beacon_node-interfaces-light.svg">
 </picture>
 
+<details>
+<summary>All 5 inputs and outputs, with types and rates</summary>
+
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
 | in | Octane `/octane` namespace | socket.io events | as Octane sends them | `beacon_update` and `v2x_BSM` for every tracked beacon |
@@ -24,6 +27,8 @@ GNSS, RTK, the two-antenna heading and socket.io are explained in [[GNSS RTK]]. 
 | out | `/gnss/heading_deg` | `std_msgs/Float64` | 50 Hz while fresh | Compass heading of the rear to front vector, 0° = north, clockwise |
 | out | `/gnss/vel` | `geometry_msgs/TwistStamped` | 50 Hz while fresh | Speed in m/s in `twist.linear.x`, as reported by Octane |
 | out | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Health under the name `GNSS Interface` |
+
+</details>
 
 All three `/gnss/*` topics use the sensor data QoS profile, which is best effort and keeps only the newest messages ([L146-L150](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/beacon_node.py#L146-L150)). A subscriber must use a compatible profile, or it receives nothing.
 

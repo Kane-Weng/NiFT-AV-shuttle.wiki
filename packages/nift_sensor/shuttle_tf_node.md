@@ -15,12 +15,17 @@ Frames, TF2, UTM and the heading conventions are explained in [[Coordinate Frame
   <img alt="shuttle_tf_node turns the GNSS fix and heading into map to base_link" src="images/diagrams/shuttle_tf_node-interfaces-light.svg">
 </picture>
 
+<details>
+<summary>All 4 inputs and outputs, with types and rates</summary>
+
 | Direction | Name | Type | Rate | Meaning |
 |---|---|---|---|---|
 | in | `/gnss/fix` | `sensor_msgs/NavSatFix` | 50 Hz | Front antenna position. Each fix triggers one transform |
 | in | `/gnss/heading_deg` | `std_msgs/Float64` | 50 Hz | Compass heading, 0° = north, clockwise. The latest value is kept |
 | out | `/tf` `map → base_link` | `geometry_msgs/TransformStamped` | one per fix | The shuttle's pose on the map, with the fix's timestamp |
 | out | `/diagnostics` | `diagnostic_msgs/DiagnosticArray` | 1 Hz | Health under the name `TF Bridge` |
+
+</details>
 
 Both subscriptions use the sensor data QoS profile, to match `beacon_node` ([L72-L75](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/ff3848a/nift_sensor/nift_sensor/shuttle_tf_node.py#L72-L75)).
 
