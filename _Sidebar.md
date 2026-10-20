@@ -6,6 +6,7 @@
 - [[System Architecture]]
 - [[Getting Started]]
 - [[Reading the Diagrams]]
+- [[Web Playground]]
 
 **ROS**
 - [[ROS Workspace Design]]
