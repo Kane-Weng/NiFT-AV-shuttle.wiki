@@ -1,12 +1,16 @@
-# TF2 Frames
+# Coordinate Frames and TF2
 
-> How the stack keeps track of where every coordinate frame is, and how a GNSS fix becomes the shuttle's pose on the map. Layer: Middleware. Code: [`nift_sensor/shuttle_tf_node.py`](https://github.com/Kane-Weng/NiFT-AV-shuttle/blob/main/nift_sensor/nift_sensor/shuttle_tf_node.py)
+> How a robot keeps track of where every coordinate frame is, and how a GNSS position becomes a pose on a flat map. Used by: [[shuttle_tf_node]], [[lidar_node]], [[waypoint_node]]
 
-## Functionality
+Every part of a vehicle sees the world from its own point of view. A LiDAR reports an obstacle 5 m in front of the LiDAR. A GNSS receiver reports a position in latitude and longitude. A planner draws its route on a fixed, flat map, and a controller needs to know where the vehicle is on that map. Before any of these pieces can work together, their numbers have to be converted into a common frame. TF2 is the ROS 2 library that does this.
 
-Every part of the shuttle sees the world from its own point of view. The LiDAR reports an obstacle 5 m in front of the LiDAR. The GNSS beacon reports a position in latitude and longitude. The planner draws its route on a fixed, flat map, and the controller needs to know where the shuttle is on that map. Before any of these pieces can work together, their numbers have to be converted into a common frame.
-
-TF2 is the ROS 2 library that does this. It keeps every transform between frames in one shared tree, so any node can ask where frame A is relative to frame B, at a given time. On the shuttle, `shuttle_tf_node` adds the most important transform, `map → base_link`, computed from GNSS. The vehicle model adds the fixed transforms from `base_link` to each sensor.
+```mermaid
+flowchart LR
+    lidar["Obstacle<br/>5 m ahead of the LiDAR"] -->|"base_link → lidar"| veh["Obstacle in<br/>the vehicle frame"]
+    gnss["GNSS fix<br/>lat, lon"] -->|"projection"| map["Vehicle pose<br/>on the map"]
+    veh -->|"map → base_link"| common["Everything in<br/>one map frame"]
+    map --> common
+```
 
 ## Concepts
 
@@ -29,8 +33,16 @@ $$
 
 Two rules make transforms easy to combine.
 
-- **Chaining:** to go from $C$ to $A$ through $B$, multiply the transforms, $T_{AC} = T_{AB}\,T_{BC}$.
-- **Inverting:** to go the other way, invert the transform, $T_{BA} = T_{AB}^{-1}$. For a rigid transform the inverse is cheap, with rotation $R^\top$ and translation $-R^\top\mathbf{t}$.
+```mermaid
+flowchart LR
+    A["A"] -->|"T_AB"| B["B"]
+    B -->|"T_BC"| C["C"]
+    A -.->|"T_AC = T_AB · T_BC"| C
+    B -.->|"T_BA = T_AB⁻¹"| A
+```
+
+- **Chaining.** To go from $C$ to $A$ through $B$, multiply the transforms, $T_{AC} = T_{AB}\,T_{BC}$.
+- **Inverting.** To go the other way, invert the transform, $T_{BA} = T_{AB}^{-1}$. For a rigid transform the inverse is cheap, with rotation $R^\top$ and translation $-R^\top\mathbf{t}$.
 
 ROS writes a transform as `parent → child`, for example `map → base_link`. It gives the pose of the child frame inside the parent frame.
 
@@ -51,6 +63,13 @@ Two ROS standards, called REPs, fix the conventions so that packages from differ
 | `odom` | The world | Smooth and continuous with no jumps, but it drifts slowly over time |
 | `base_link` | The robot | Moves with the robot |
 
+```mermaid
+flowchart LR
+    map["map"] -->|"localization<br/>(GNSS, map matching)"| odom["odom"]
+    odom -->|"odometry<br/>(wheels, IMU)"| base["base_link"]
+    map -.->|"no odometry:<br/>publish directly"| base
+```
+
 The usual chain is `map → odom → base_link`. Wheel odometry provides the smooth `odom → base_link`. A localization system such as GNSS provides `map → odom`, which absorbs the drift. A robot without odometry can skip `odom` and publish `map → base_link` directly.
 
 </details>
@@ -63,9 +82,24 @@ TF2 stores all frames in a tree. Every frame has exactly one parent, except the 
 Transforms come in two kinds.
 
 - **Static transforms** never change, like a sensor bolted to the chassis. They are published once on `/tf_static`, and late subscribers still receive them.
-- **Dynamic transforms** change over time, like the shuttle moving on the map. They are published again and again on `/tf`, each with a timestamp.
+- **Dynamic transforms** change over time, like a vehicle moving on the map. They are published again and again on `/tf`, each with a timestamp.
+
+```mermaid
+flowchart LR
+    b1["Broadcaster<br/>(dynamic)"] -->|"/tf"| lis
+    b2["Static broadcaster"] -->|"/tf_static"| lis
+    subgraph user ["Node that needs a transform"]
+        lis["TransformListener"] --> buf[("Buffer<br/>a few seconds of history")]
+        buf --> look["lookup_transform(target, source, time)"]
+    end
+```
 
 A node publishes transforms with a broadcaster. A node that needs transforms creates a buffer and a listener. The listener subscribes to `/tf` and `/tf_static` and fills the buffer, which keeps a few seconds of history. The node then calls `lookup_transform(target, source, time)`. Asking for time zero means "the latest available". Asking for a specific time lets TF2 interpolate between stored transforms, so a LiDAR scan can be transformed with the pose from the moment it was taken. Asking for a time outside the stored history raises an error instead of guessing.
+
+> [!WARNING]
+> "The latest available" has no age limit. If a broadcaster stops, a lookup at time zero keeps returning its last transform. A node that must not act on an old pose has to check the stamp itself, or watch the source topic.
+
+A frame with two parents breaks the tree. TF2 then rejects one of the two transforms, often without a clear error. So exactly one node may publish each parent to child link.
 
 A few tools help when the tree doesn't look right.
 
@@ -95,18 +129,41 @@ $$
 \psi = \operatorname{atan2}\!\left(2(wz + xy),\ 1 - 2(y^2 + z^2)\right)
 $$
 
-`shuttle_tf_node` uses the first to publish its transform. The trajectory controller uses the second to read the shuttle's heading back from TF.
+[[shuttle_tf_node]] uses the first to publish its transform, and [[waypoint_node]] uses the second to read the heading back from TF.
 
 </details>
 
 <details>
 <summary><b>Map projections and UTM</b></summary>
 
-Latitude and longitude are angles on a curved Earth (see [[GNSS RTK and Octane]]). A planner and a controller want flat x and y coordinates in metres. A map projection converts one into the other. No projection keeps every distance and angle exactly, but over a small area the errors can be made tiny.
+Latitude and longitude are angles on a curved Earth (see [[GNSS RTK]]). A planner and a controller want flat x and y coordinates in metres. A map projection converts one into the other. No projection keeps every distance and angle exactly, but over a small area the errors can be made tiny.
+
+```mermaid
+flowchart LR
+    ll["lat, lon<br/>(degrees on WGS-84)"] -->|"UTM projection"| en["easting, northing<br/>(hundreds of km)"]
+    en -->|"minus the origin's<br/>easting, northing"| local["local x, y<br/>(metres, small)"]
+```
 
 UTM (Universal Transverse Mercator) splits the world into 60 zones, each 6° of longitude wide, and projects each zone onto its own flat grid. Inside a zone, distances are within about 0.1% of the truth. A UTM position is an easting and a northing in metres. Mcity lies between 84° W and 78° W, in zone **17N**.
 
 UTM coordinates are large numbers, hundreds of thousands of metres east and millions north. That causes trouble in software that uses 32-bit floats, such as RViz. A 32-bit float keeps only about 7 significant digits, so at 4.7 million metres it can't represent steps smaller than 0.5 m. The fix is to pick a local origin near the work area and subtract its UTM position from every point. The coordinates then stay small, and the full precision is kept.
+
+Every node that projects positions must use the same projection and the same origin. Two different origins shift the two sets of coordinates against each other.
+
+</details>
+
+<details>
+<summary><b>Grid convergence</b></summary>
+
+A UTM grid's "north" (its y axis) points to true north only along the zone's central meridian. Away from it, the grid is rotated against true north by the grid convergence angle $\gamma$. A good approximation is
+
+$$
+\gamma \approx (\lambda - \lambda_0)\sin\varphi
+$$
+
+with $\lambda_0$ the zone's central meridian and $\varphi$ the latitude. Zone 17 has its central meridian at 81° W. At Mcity, about 2.7° west of it at 42.3° N, that gives about 1.8°.
+
+A heading measured against true north, such as a compass or a two-antenna GNSS heading, is therefore off by $\gamma$ when it is drawn on the UTM grid. Over a few metres that is small. At 10 m ahead, 1.8° moves a point sideways by about 31 cm.
 
 </details>
 
@@ -114,6 +171,18 @@ UTM coordinates are large numbers, hundreds of thousands of metres east and mill
 <summary><b>Compass heading versus ENU yaw</b></summary>
 
 A compass heading and a ROS yaw both describe which way the vehicle points, but they are measured differently.
+
+```text
+                 N   compass 0°, ENU yaw 90°
+                 ^ y
+                 |
+  W  ------------+------------>  E   compass 90°, ENU yaw 0°
+                 |             x
+                 |
+                 S   compass 180°, ENU yaw −90°
+
+  compass grows clockwise, ENU yaw grows counter-clockwise
+```
 
 | | Zero points | Grows |
 |---|---|---|
@@ -133,70 +202,37 @@ $$
 | South | 180° | −90° |
 | West | 270° | −180° |
 
-Mixing the two up is a classic bug. The shuttle then drives as if its map were mirrored and rotated.
+Mixing the two up is a classic bug. The vehicle then drives as if its map were mirrored and rotated.
 
 </details>
 
-## Design
+<details>
+<summary><b>Correcting odometry with GNSS (map → odom)</b></summary>
 
-### The tree
+A robot that has both odometry and GNSS shouldn't publish `map → base_link` from GNSS. Its odometry already publishes `odom → base_link`, and `base_link` would get two parents. The standard place for the GNSS correction is `map → odom` (REP 105).
+
+The localization node computes the pose from GNSS, $T_{\text{map},\text{base}}$, looks up the latest odometry $T_{\text{odom},\text{base}}$, and publishes the correction that makes the whole chain agree with GNSS.
+
+$$
+T_{\text{map},\text{odom}} = T_{\text{map},\text{base}} \; T_{\text{odom},\text{base}}^{-1}
+$$
 
 ```mermaid
-flowchart TD
-    map["map"] -->|"shuttle_tf_node<br/>(dynamic, from GNSS)"| base["base_link"]
-    base -->|"robot_state_publisher<br/>(static, from the URDF)"| chassis["chassis"]
-    chassis --> velodyne["velodyne<br/>(LiDAR, tilted 15° down)"]
-    chassis --> gps1["gps_frame_1<br/>(front antenna)"]
-    chassis --> gps2["gps_frame_2<br/>(rear antenna)"]
-    chassis --> wheels["wheel and steering frames"]
+flowchart LR
+    gnss["GNSS pose<br/>T_map,base"] --> corr["T_map,odom =<br/>T_map,base · T_odom,base⁻¹"]
+    odo["Odometry<br/>T_odom,base"] --> corr
+    corr -->|"/tf"| tree["map → odom → base_link"]
 ```
 
-- `map` is a flat frame in metres, with its origin at a fixed point at Mcity and its axes pointing east and north.
-- `base_link` is the shuttle's reference point, the midpoint between the front and rear axles. Its x axis points forward.
-- The sensor frames come from the shuttle's URDF, which `robot_state_publisher` publishes as static transforms. They never depend on localization. `lidar_node` relies on that to correct the LiDAR's tilt (see [[LiDAR Obstacle Detection]]).
+Here "base" stands for `base_link`. The chain `map → odom → base_link` then puts the robot where GNSS says it is, while the odometry keeps the motion smooth between fixes.
 
-Neither the real shuttle nor the CARLA simulation has wheel odometry, so the tree has no `odom` frame. `shuttle_tf_node` publishes `map → base_link` directly, and nothing else publishes a parent for `base_link`.
+</details>
 
-> [!NOTE]
-> If a source of wheel odometry is added later, it will publish `odom → base_link`. `shuttle_tf_node` would then have to publish `map → odom` instead, as REP 105 describes, so that `base_link` keeps a single parent.
+## In our stack
 
-### From a GNSS fix to a transform
+The shuttle has no wheel odometry, on the vehicle or in CARLA, so it skips `odom`. [[shuttle_tf_node]] publishes `map → base_link` directly from GNSS, with a UTM zone 17N projection around a fixed origin near Mcity. The vehicle model publishes the static transforms from `base_link` to each sensor, which [[lidar_node]] uses to correct the LiDAR's 15° tilt. [[waypoint_node]] reads `map → base_link` back from TF and projects with the same origin.
 
-`shuttle_tf_node` listens to `/gnss/fix` and `/gnss/heading_deg` from `beacon_node`. It keeps the latest heading, and on every fix it runs four steps.
-
-1. **Project.** Lanelet2's `UtmProjector` converts the fix's latitude and longitude into UTM metres around the map origin. The result is the front antenna's position $(x_a, y_a)$ in `map`.
-2. **Convert the heading.** The compass heading $h$ becomes an ENU yaw, $\psi = 90^\circ - h$, in radians.
-3. **Move back to `base_link`.** The fix is the antenna's position, not `base_link`'s. The node subtracts the antenna's offset $(o_x, o_y)$, measured in the vehicle frame and rotated into the map by the yaw.
-4. **Publish** the `map → base_link` transform, with translation $(x_b, y_b, 0)$, a yaw-only quaternion, and the fix's timestamp.
-
-Step 3 in full is
-
-$$
-\begin{bmatrix} x_b \\ y_b \end{bmatrix} = \begin{bmatrix} x_a \\ y_a \end{bmatrix} - \begin{bmatrix} \cos\psi & -\sin\psi \\ \sin\psi & \cos\psi \end{bmatrix} \begin{bmatrix} o_x \\ o_y \end{bmatrix}
-$$
-
-The front antenna sits about 1.04 m ahead of `base_link` on the centre line. Skipping this step would put the shuttle's reference point a metre ahead of where it really is, in whichever direction the shuttle faces.
-
-> [!IMPORTANT]
-> `waypoint_node` projects GNSS fixes with the same UTM projector and the same map origin. If the two nodes used different origins, the route and the shuttle's pose would be shifted against each other, and the controller would chase a path that isn't there.
-
-### Parameters
-
-| Parameter | Default | Meaning |
-|---|---|---|
-| `gnss.offset_x` | 1.041 m | How far the front antenna sits ahead of `base_link` |
-| `gnss.offset_y` | 0.0 m | How far the front antenna sits to the left of `base_link` |
-| `map_origin_lat` | 42.3005 | Latitude of the `map` origin |
-| `map_origin_lon` | −83.6987 | Longitude of the `map` origin |
-
-### Running and health
-
-```bash
-ros2 launch nift_sensor shuttle_tf.launch.py
-ros2 run tf2_ros tf2_echo map base_link      # the pose should follow the shuttle
-```
-
-The node reports its health through ROS diagnostics under the name `TF Bridge`. It warns while it waits for the first fix. It reports an error, `GNSS STALE`, when no fix has arrived for more than 2 seconds. Because `beacon_node` goes silent instead of repeating old positions, a GNSS outage shows up here too (see [[GNSS RTK and Octane]]).
+The frame tree, the antenna offset and the exact steps are on the [[shuttle_tf_node]] page.
 
 ## References
 
@@ -206,3 +242,4 @@ The node reports its health through ROS diagnostics under the name `TF Bridge`. 
 - ROS 2 Humble, "Introducing tf2" tutorial: https://docs.ros.org/en/humble/Tutorials/Intermediate/Tf2/Introduction-To-Tf2.html
 - Lanelet2, including its projection module: https://github.com/fzi-forschungszentrum-informatik/Lanelet2
 - Universal Transverse Mercator coordinate system: https://en.wikipedia.org/wiki/Universal_Transverse_Mercator_coordinate_system
+- Grid convergence (meridian convergence): https://en.wikipedia.org/wiki/Transverse_Mercator_projection#Convergence

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <title>Four lanelets on a two-lane road, with their bounds, centerlines and one regulatory element</title>
+  <defs>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4493f8"/>
+    </marker>
+    <marker id="arrow-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8b949e"/>
+    </marker>
+  </defs>
+
+  <!-- lane fill so each lanelet reads as an area -->
+  <rect x="60" y="120" width="320" height="70" fill="#8b949e" fill-opacity="0.10"/>
+  <rect x="380" y="120" width="320" height="70" fill="#8b949e" fill-opacity="0.16"/>
+  <rect x="60" y="190" width="320" height="70" fill="#8b949e" fill-opacity="0.16"/>
+  <rect x="380" y="190" width="320" height="70" fill="#8b949e" fill-opacity="0.10"/>
+
+  <!-- borders (linestrings) -->
+  <line x1="60" y1="120" x2="700" y2="120" stroke="#8b949e" stroke-width="3"/>
+  <line x1="60" y1="190" x2="700" y2="190" stroke="#8b949e" stroke-width="3" stroke-dasharray="14 10"/>
+  <line x1="60" y1="260" x2="700" y2="260" stroke="#8b949e" stroke-width="3"/>
+  <!-- lanelet ends share points -->
+  <line x1="380" y1="120" x2="380" y2="260" stroke="#8b949e" stroke-width="1" stroke-dasharray="3 4"/>
+
+  <!-- points of the linestrings -->
+  <g fill="#8b949e">
+    <circle cx="60" cy="120" r="5"/><circle cx="220" cy="120" r="5"/><circle cx="380" cy="120" r="5"/><circle cx="540" cy="120" r="5"/><circle cx="700" cy="120" r="5"/>
+    <circle cx="60" cy="190" r="5"/><circle cx="220" cy="190" r="5"/><circle cx="380" cy="190" r="5"/><circle cx="540" cy="190" r="5"/><circle cx="700" cy="190" r="5"/>
+    <circle cx="60" cy="260" r="5"/><circle cx="220" cy="260" r="5"/><circle cx="380" cy="260" r="5"/><circle cx="540" cy="260" r="5"/><circle cx="700" cy="260" r="5"/>
+  </g>
+
+  <!-- centerlines, with the driving direction -->
+  <g stroke="#4493f8" stroke-width="2.5" fill="none">
+    <line x1="70" y1="155" x2="368" y2="155" marker-end="url(#arrow-blue)"/>
+    <line x1="392" y1="155" x2="690" y2="155" marker-end="url(#arrow-blue)"/>
+    <line x1="70" y1="225" x2="368" y2="225" marker-end="url(#arrow-blue)"/>
+    <line x1="392" y1="225" x2="668" y2="225" marker-end="url(#arrow-blue)"/>
+  </g>
+
+  <!-- lanelet names -->
+  <g fill="#8b949e" font-weight="bold" text-anchor="middle">
+    <text x="220" y="182">lanelet C</text>
+    <text x="540" y="182">lanelet D</text>
+    <text x="220" y="252">lanelet A</text>
+    <text x="540" y="252">lanelet B</text>
+  </g>
+
+  <!-- stop line and traffic light as a regulatory element of lanelet B -->
+  <line x1="680" y1="192" x2="680" y2="258" stroke="#db6d28" stroke-width="5"/>
+  <rect x="726" y="196" width="22" height="56" rx="5" fill="none" stroke="#db6d28" stroke-width="2.5"/>
+  <circle cx="737" cy="210" r="5" fill="#db6d28"/>
+  <circle cx="737" cy="224" r="5" fill="none" stroke="#db6d28" stroke-width="1.5"/>
+  <circle cx="737" cy="238" r="5" fill="none" stroke="#db6d28" stroke-width="1.5"/>
+
+  <!-- callouts -->
+  <g fill="#8b949e">
+    <text x="60" y="100">left bound of C (solid line, no crossing)</text>
+    <text x="60" y="290">right bound of A and B (solid line)</text>
+    <text x="60" y="336">dashed line between A and C. The left bound of A is the right bound of C,</text>
+    <text x="60" y="354">and the dashed type allows a lane change between them</text>
+    <text x="60" y="76">blue arrows are the centerlines, drawn in the driving direction</text>
+    <text x="560" y="290" fill="#db6d28">regulatory element, a stop line</text>
+    <text x="560" y="308" fill="#db6d28">and traffic light, referenced by B</text>
+    <text x="60" y="386">B follows A, and D follows C (they share their end points)</text>
+  </g>
+</svg>

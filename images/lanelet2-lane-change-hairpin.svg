@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 330" width="800" height="330" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <title>A route with a lane change, joined end to start, turns back on itself twice</title>
+  <defs>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#db6d28"/>
+    </marker>
+  </defs>
+
+  <!-- road -->
+  <rect x="60" y="80" width="640" height="140" fill="#8b949e" fill-opacity="0.10"/>
+  <line x1="60" y1="80" x2="700" y2="80" stroke="#8b949e" stroke-width="3"/>
+  <line x1="60" y1="150" x2="700" y2="150" stroke="#8b949e" stroke-width="3" stroke-dasharray="14 10"/>
+  <line x1="60" y1="220" x2="700" y2="220" stroke="#8b949e" stroke-width="3"/>
+  <line x1="380" y1="80" x2="380" y2="220" stroke="#8b949e" stroke-width="1" stroke-dasharray="3 4"/>
+  <g fill="#8b949e" font-weight="bold" text-anchor="middle">
+    <text x="220" y="104">C</text>
+    <text x="540" y="104">D</text>
+    <text x="220" y="210">A</text>
+  </g>
+
+
+  <!-- what joining the centerlines gives -->
+  <polyline points="100,185 380,185 60,115 650,115" fill="none" stroke="#db6d28" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow-orange)"/>
+
+  <!-- what a driver would do: one smooth lane change -->
+  <path d="M100,185 L180,185 C260,185 260,115 340,115 L650,115" fill="none" stroke="#3fb950" stroke-width="3" stroke-dasharray="9 7"/>
+
+  <!-- start, goal and the hairpins -->
+  <circle cx="100" cy="185" r="8" fill="#3fb950"/>
+  <circle cx="650" cy="115" r="8" fill="#db6d28" fill-opacity="0.35" stroke="#db6d28" stroke-width="2"/>
+  <circle cx="380" cy="185" r="16" fill="none" stroke="#db6d28" stroke-width="2"/>
+  <circle cx="60" cy="115" r="16" fill="none" stroke="#db6d28" stroke-width="2"/>
+
+  <g fill="#8b949e">
+    <text x="84" y="246">start</text>
+    <text x="630" y="60">goal</text>
+    <text x="400" y="200" fill="#db6d28">hairpin 1, end of A back to start of C</text>
+    <text x="40" y="60" fill="#db6d28">hairpin 2, start of C</text>
+    <text x="60" y="280">Route from shortestPath() is A, C, D. A and C are side by side.</text>
+    <text x="60" y="300"><tspan fill="#db6d28">orange</tspan> joins the three centerlines end to start, as build_path_points_abs does.</text>
+    <text x="60" y="320"><tspan fill="#3fb950">green dashed</tspan> is the lane change a driver would make.</text>
+  </g>
+</svg>

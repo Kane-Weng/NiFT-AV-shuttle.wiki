@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" font-family="Helvetica, Arial, sans-serif" font-size="14">
+  <title>A cubic Bezier curve with its four control points, control polygon, convex hull and end tangents</title>
+  <defs>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#db6d28"/>
+    </marker>
+  </defs>
+
+  <!-- convex hull of the control points -->
+  <polygon points="80,300 300,300 640,110 420,110" fill="#8b949e" fill-opacity="0.12" stroke="none"/>
+
+  <!-- control polygon -->
+  <polyline points="80,300 300,300 420,110 640,110" fill="none" stroke="#8b949e" stroke-width="2" stroke-dasharray="8 6"/>
+
+  <!-- the curve -->
+  <path d="M80,300 C300,300 420,110 640,110" fill="none" stroke="#4493f8" stroke-width="4"/>
+
+  <!-- samples at t = 0, 1/8, ..., 1 -->
+  <g fill="#4493f8">
+    <circle cx="80.0" cy="300.0" r="4"/><circle cx="158.2" cy="291.8" r="4"/><circle cx="229.4" cy="270.3" r="4"/>
+    <circle cx="295.9" cy="239.9" r="4"/><circle cx="360.0" cy="205.0" r="4"/><circle cx="424.1" cy="170.1" r="4"/>
+    <circle cx="490.6" cy="139.7" r="4"/><circle cx="561.8" cy="118.2" r="4"/><circle cx="640.0" cy="110.0" r="4"/>
+  </g>
+
+  <!-- end tangents (headings) -->
+  <line x1="80" y1="300" x2="180" y2="300" stroke="#db6d28" stroke-width="3" marker-end="url(#arrow-orange)" transform="translate(0,50)"/>
+  <line x1="640" y1="110" x2="720" y2="110" stroke="#db6d28" stroke-width="3" marker-end="url(#arrow-orange)"/>
+
+  <!-- control points -->
+  <g fill="none" stroke="#8b949e" stroke-width="2.5">
+    <circle cx="300" cy="300" r="8"/>
+    <circle cx="420" cy="110" r="8"/>
+  </g>
+  <g fill="#8b949e">
+    <circle cx="80" cy="300" r="8"/>
+    <circle cx="640" cy="110" r="8"/>
+  </g>
+
+  <g fill="#8b949e" font-weight="bold">
+    <text x="58" y="290">P0</text>
+    <text x="292" y="328">P1</text>
+    <text x="402" y="96">P2</text>
+    <text x="630" y="96">P3</text>
+  </g>
+  <g fill="#8b949e">
+    <text x="20" y="320">start</text>
+    <text x="620" y="140">end</text>
+    <text x="120" y="324">handle 1, |P1 − P0|</text>
+    <text x="470" y="96">handle 2, |P3 − P2|</text>
+    <text x="96" y="378" fill="#db6d28">start heading, along P0 to P1</text>
+    <text x="580" y="70" fill="#db6d28">end heading, along P2 to P3</text>
+    <text x="20" y="30">The curve starts at P0 and ends at P3. It passes near P1 and P2 but not through them.</text>
+    <text x="20" y="50">It never leaves the shaded hull. Dots are 8 equal steps in t.</text>
+  </g>
+</svg>
